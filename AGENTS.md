@@ -65,7 +65,9 @@ folder here).
 
 Setup, only for the tools the job needs: Python 3.10+ (`pip install -r <lib>/tools/<area>/requirements.txt`),
 Node 18+ with `npm install` in `<lib>/tools/html`, TeX Live 2026 for LaTeX, Microsoft Word on
-Windows for Word export. Ask before installing software system-wide.
+Windows for Word export. Ask before installing software system-wide. Node is often missing; for
+how to install it, and the by-hand checks to use until it is there, see
+[tools/html/README.md](tools/html/README.md#install).
 
 ## Rules
 

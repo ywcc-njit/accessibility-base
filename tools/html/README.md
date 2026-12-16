@@ -56,6 +56,31 @@ none given, the tools use `node_modules` here and try Playwright's Chromium, the
 
 ## Install
 
+**Node.js first.** Many faculty machines do not have it. Check with `node --version`; it must be
+18 or newer. If it is missing, ask the instructor before installing it, because it is a
+system-wide install:
+
+- Windows: `winget install OpenJS.NodeJS.LTS`, then open a new terminal.
+- macOS: `brew install node`, or the installer from [nodejs.org](https://nodejs.org/).
+- Without admin rights: the portable zip from nodejs.org, unpacked anywhere. Put its folder on
+  `PATH` for the session.
+
+**Until Node is installed, check by hand and say so.** Open the page in a browser and check:
+
+- `<html lang>` and `<title>`;
+- one `h1`, with no skipped levels;
+- alt text on every `img`;
+- `th` cells in every data table;
+- link text that makes sense on its own;
+- colours, measured with `tools/contrast/contrast.py scan PAGE.html`;
+- no sideways scrolling at 320 px wide;
+- every control reachable and usable with Tab, Enter, Space and Escape.
+
+Record "audit.cjs not run (no Node)" in the register. A by-hand check is not a substitute for
+the audit.
+
+Then:
+
 ```sh
 cd tools/html
 npm install                        # axe-core and playwright, from package.json
