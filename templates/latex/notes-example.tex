@@ -1,0 +1,111 @@
+\DocumentMetadata{lang=en-US,pdfversion=1.7,tagging=on}
+% Line 1 turns on LaTeX's PDF tagging. Nothing may come before it.
+% Build: build.ps1 notes-example   (Windows)   or   sh build.sh notes-example
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{a11y-base}
+
+\documenttitle{Notes 1: Averages and spread}
+\author{Course notes (example)}
+\date{}
+
+\newtheorem{definition}{Definition}
+\newtheorem{fact}{Fact}
+% Theorem-like blocks right after a list or a display can leave a structure open under
+% tagging; a paragraph break before them avoids it.
+\parbeforeenvs{definition,fact,proof}
+
+% A drawing macro that opens its own picture: describe it with \figalt before the call.
+\newcommand{\dotplot}[1]{%
+  \begin{tikzpicture}[x=0.9cm]
+    \draw[a11ygray,->] (0,0) -- (6.5,0);
+    \foreach \x in {0,...,6} {\draw[a11ygray] (\x,0.1) -- (\x,-0.1) node[below,black] {\x};}
+    \foreach \x/\y in {#1} {\fill[a11yblue] (\x,0.3+0.35*\y) circle (0.12);}
+  \end{tikzpicture}}
+
+\begin{document}
+\maketitle
+\decorative{\color{a11yblue}\rule{\textwidth}{1.5pt}}
+
+\section{The mean}
+The \emph{mean} of numbers $x_1, \dots, x_n$ is their sum divided by how many there are:
+\begin{equation}
+  \bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i .
+\end{equation}
+Every formula gets its TeX source as its description automatically. A formula can also carry
+a description in words:
+\mathalt{x bar equals the sum of the x i, for i from 1 to n, divided by n}{%
+\[ \bar{x} = \frac{x_1 + x_2 + \cdots + x_n}{n} \]}
+
+\subsection{A small example}
+Five students report how many books they read last month:
+\begin{itemize}
+  \item two students read 1 book;
+  \item one student read 2 books;
+  \item two students read 5 books.
+\end{itemize}
+\begin{definition}
+The \emph{median} is the middle value once the numbers are sorted.
+\end{definition}
+
+The mean is $(1+1+2+5+5)/5 = 2.8$ and the median is $2$.
+
+\begin{center}
+\figalt{Dot plot of the five answers on a number line from 0 to 6: two dots at 1, one dot
+at 2, two dots at 5.}
+\dotplot{1/0,1/1,2/0,5/0,5/1}
+\end{center}
+
+\section{Spread}
+\subsection{Range and standard deviation}
+\begin{fact}
+Adding the same constant to every value moves the mean by that constant and leaves the
+standard deviation unchanged.
+\end{fact}
+
+\begin{center}
+\begin{tikzpicture}[alt={Two bell-shaped curves with the same centre at 0; the taller,
+narrower curve has a small spread and the lower, wider curve has a large spread.}]
+  \draw[a11ygray,->] (-3.2,0) -- (3.2,0);
+  \draw[a11yblue,thick,domain=-3:3,samples=60] plot (\x,{2*exp(-2*\x*\x)});
+  \draw[a11yorange,thick,dashed,domain=-3:3,samples=60] plot (\x,{0.8*exp(-0.3*\x*\x)});
+\end{tikzpicture}
+\end{center}
+
+The table's first row holds the column headers; \verb|\headerrow| tags it.
+\begin{center}
+\headerrow
+\begin{tabular}{lrr}
+  \hline
+  Data set & Mean & Standard deviation \\
+  \hline
+  A & 2.8 & 1.9 \\
+  B & 12.8 & 1.9 \\
+  \hline
+\end{tabular}
+\end{center}
+
+When the first column labels the rows as well, use \verb|\headerrowcol|:
+\begin{center}
+\headerrowcol
+\begin{tabular}{l|cc}
+  & Before & After \\
+  \hline
+  Mean & 2.8 & 12.8 \\
+  Median & 2 & 12 \\
+\end{tabular}
+\end{center}
+
+\IfFileExists{example-image.pdf}{%
+\begin{center}
+\includegraphics[width=4cm,alt={A grey placeholder picture with the word Image.}]{example-image}
+\end{center}}{}
+
+\section{Exercise}
+Compute the mean of $3, 4, 8$. Write your answer below.
+\decorative{\vspace{1.2em}\color{a11ygray}\rule{0.5\textwidth}{0.4pt}}
+
+\end{document}

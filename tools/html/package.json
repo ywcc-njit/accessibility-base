@@ -1,0 +1,16 @@
+{
+  "name": "accessibility-base-html-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser checks for HTML notes and slide decks: axe-core audit, keyboard operation, tagged PDF printing, release gate.",
+  "engines": {
+    "node": ">=18.3"
+  },
+  "scripts": {
+    "test": "python tests/run.py"
+  },
+  "dependencies": {
+    "axe-core": "^4.10.0",
+    "playwright": "^1.49.0"
+  }
+}

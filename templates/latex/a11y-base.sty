@@ -1,0 +1,206 @@
+% a11y-base.sty -- helpers for tagged, accessible PDFs from LaTeX (notes, handouts, exams, slides)
+%
+% Needs TeX Live 2025 or later (tested: TeX Live 2026, LaTeX 2026-06-01, tagpdf 1.0d,
+% ltx-talk 0.5.3). Works with pdfLaTeX and LuaLaTeX. The document's FIRST line turns tagging on:
+%
+%   \DocumentMetadata{lang=en-US,pdfversion=1.7,tagging=on}
+%   \documentclass{article}            % or book, or ltx-talk for slides (not beamer)
+%   \usepackage{a11y-base}
+%   \documenttitle{Week 3: Linear regression}   % PDF title, shown in the viewer's title bar
+%
+% Without the \DocumentMetadata line the document still builds (untagged) and this package
+% warns. Every tagging command below is guarded, so a plain build looks the same.
+%
+% What it gives you (command names cannot contain digits, hence no "a11y" in them)
+%   \documenttitle{text}      \title and the PDF /Title; viewers show it (DisplayDocTitle)
+%   \figalt{text}             description for the NEXT tikzpicture or \includegraphics, for
+%                             drawing macros that open their own picture. Otherwise prefer the
+%                             native keys: \includegraphics[alt={...}]{f} and
+%                             \begin{tikzpicture}[alt={...}]
+%   \mathalt{text}{math}      a plain-language description for one formula, e.g.
+%                             \mathalt{x squared plus one}{$x^2+1$}
+%   \headerrow \headercol \headerrowcol   (inside the table's environment) tag the first
+%                             row / first column / both as header cells (TH)
+%   \taggedheading{H1}{text}  a line of text tagged as a heading (title blocks, slide title
+%                             cards); the level is H1..H6
+%   \decorative{material}     decoration a screen reader should skip (rules, writing lines)
+%   \parbeforeenvs{env,env}   start a paragraph before these environments (works around
+%                             "The structure ... can not be closed" after lists or displays)
+%   palette (colour names): a11yink a11ygray a11yblue a11yred a11ygreen a11yorange a11ypurple
+%            a11yteal a11ygold, each at least 5.4:1 on white and 4.9:1 on a11ypaper;
+%            a11ypaper is for backgrounds only
+%
+% Formulas: every formula gets its bare TeX source as /Alt (option formula-alt=source, the
+% default), so Ally does not count it as an image without a description. Plain-language
+% descriptions read better: use \mathalt, or fix_tags.py --alts after the build
+% (playbooks/math.md). formula-alt=wrapped keeps LaTeX's "LaTeX formula starts ... ends".
+%
+% Slides: with the ltx-talk class, frame titles are tagged H2 (ltx-talk's default is H4, which
+% fails "headings start at H1"); put the deck title on the first frame with \taggedheading{H1}{...}.
+%
+% This file uses two internals of the LaTeX tagging code (\l__math_content_template_tl and
+% \l__tag_graphic_alt_tl). If a future release renames them the package warns and the
+% corresponding feature falls back to LaTeX's default; check the build log after updates.
+\NeedsTeXFormat{LaTeX2e}[2025/06/01]
+\ProvidesPackage{a11y-base}[2026/12/16 v1.0 helpers for tagged accessible PDFs]
+
+\RequirePackage{xcolor}
+\RequirePackage{hyperref}
+
+% ---------------------------------------------------------------- options
+\ExplSyntaxOn
+\tl_new:N \l__ally_formula_alt_tl
+\tl_set:Nn \l__ally_formula_alt_tl { source }
+\keys_define:nn { a11y-base }
+  {
+    formula-alt .choices:nn = { source , wrapped , off }
+      { \tl_set_eq:NN \l__ally_formula_alt_tl \l_keys_choice_tl } ,
+  }
+\ProcessKeyOptions [ a11y-base ]
+
+% ---------------------------------------------------------------- tagging switch
+\bool_new:N \g__ally_tagging_bool
+\tag_if_active:T { \bool_gset_true:N \g__ally_tagging_bool }
+\bool_if:NF \g__ally_tagging_bool
+  {
+    \PackageWarningNoLine { a11y-base }
+      { Tagging~is~off.~Put~\string\DocumentMetadata{lang=en-US,pdfversion=1.7,tagging=on}~
+        on~the~first~line~of~the~document~to~get~a~tagged~PDF }
+  }
+\prg_new_conditional:Npnn \ally_if_tagging: { T , F , TF }
+  { \bool_if:NTF \g__ally_tagging_bool { \prg_return_true: } { \prg_return_false: } }
+
+% ---------------------------------------------------------------- formulas
+\bool_if:NT \g__ally_tagging_bool
+  {
+    \str_if_eq:VnF \l__ally_formula_alt_tl { off }
+      { \tagpdfsetup { math/alt/use = true } }
+    \str_if_eq:VnT \l__ally_formula_alt_tl { source }
+      {
+        \tl_if_exist:NTF \l__math_content_template_tl
+          { \tl_set:Nn \l__math_content_template_tl { \exp_not:V \g__math_grabbed_math_tl } }
+          {
+            \PackageWarningNoLine { a11y-base }
+              { Cannot~set~bare~formula~source~as~/Alt~(latex-lab~changed);~LaTeX's~
+                default~description~is~used }
+          }
+      }
+  }
+% \mathalt{description}{math}: the description replaces the TeX source for this formula only.
+\NewDocumentCommand \mathalt { m +m }
+  {
+    \bool_if:NTF \g__ally_tagging_bool
+      {
+        \group_begin:
+          \tl_if_exist:NT \l__math_content_template_tl
+            { \tl_set:Nn \l__math_content_template_tl { \exp_not:n {#1} } }
+          #2
+        \group_end:
+      }
+      { #2 }
+  }
+
+% ---------------------------------------------------------------- figures
+% \figalt{text} before a drawing macro or a picture: the next tikzpicture (if tikz is loaded)
+% or \includegraphics becomes one Figure with this description. The description is cleared
+% after the picture and at the end of the enclosing center or figure environment.
+% (latex-lab reads the graphic's description from a local variable; it is set globally here
+% so that it reaches a graphic inside a macro or an environment, and cleared globally.)
+\tl_new:N \g__ally_figalt_tl
+\NewDocumentCommand \figalt { m }
+  {
+    \tl_gset:Nn \g__ally_figalt_tl {#1}
+    \bool_if:NT \g__ally_tagging_bool
+      {
+        \tl_if_exist:NT \l__tag_graphic_alt_tl
+          {
+            \pdf_purify:nN {#1} \l_tmpa_tl
+            \tl_gset_eq:NN \l__tag_graphic_alt_tl \l_tmpa_tl
+          }
+      }
+  }
+\cs_new_protected:Npn \__ally_figalt_clear:
+  {
+    \tl_gclear:N \g__ally_figalt_tl
+    \tl_if_exist:NT \l__tag_graphic_alt_tl { \tl_gclear:N \l__tag_graphic_alt_tl }
+  }
+\bool_if:NT \g__ally_tagging_bool
+  {
+    \AddToHook { env/tikzpicture/before }
+      {
+        \tl_if_empty:NF \g__ally_figalt_tl
+          {
+            \mode_if_vertical:T { \leavevmode }  % keeps the tags on the picture's page
+            \exp_args:Ne \tikzset { alt = { \exp_not:V \g__ally_figalt_tl } }
+          }
+      }
+    \AddToHook { env/tikzpicture/after }
+      { \tl_if_empty:NF \g__ally_figalt_tl { \tikzset { tagging-setup = text } \__ally_figalt_clear: } }
+    \AddToHook { env/center/end } { \__ally_figalt_clear: }
+    \AddToHook { env/figure/end } { \__ally_figalt_clear: }
+  }
+
+% ---------------------------------------------------------------- tables
+\NewDocumentCommand \headerrow    { } { \ally_if_tagging:T { \tagpdfsetup { table/header-rows = {1} } } }
+\NewDocumentCommand \headercol    { } { \ally_if_tagging:T { \tagpdfsetup { table/header-columns = {1} } } }
+\NewDocumentCommand \headerrowcol { } { \headerrow \headercol }
+
+% ---------------------------------------------------------------- headings and artifacts
+% \taggedheading{H2}{text}: one paragraph of text tagged with the given heading level.
+\NewDocumentCommand \taggedheading { m +m }
+  {
+    \par
+    \bool_if:NTF \g__ally_tagging_bool
+      {
+        \group_begin: \tagpdfparaOff \noindent
+          \tagstructbegin { tag = #1 } \tagmcbegin { tag = #1 }
+          #2
+          \tagmcend \tagstructend \par
+        \group_end:
+      }
+      { \group_begin: \noindent #2 \par \group_end: }
+  }
+% \decorative{material}: decoration on its own line (a rule, a writing line, a logo strip).
+\NewDocumentCommand \decorative { +m }
+  {
+    \par
+    \bool_if:NTF \g__ally_tagging_bool
+      {
+        \group_begin: \tagpdfparaOff \noindent
+          \tagmcbegin { artifact } #1 \tagmcend \par
+        \group_end:
+      }
+      { \group_begin: \noindent #1 \par \group_end: }
+  }
+% \parbeforeenvs{theorem,lemma}: a \par before each of these environments.
+\NewDocumentCommand \parbeforeenvs { m }
+  { \clist_map_inline:nn {#1} { \AddToHook { env/##1/before } { \par } } }
+
+% ---------------------------------------------------------------- slides (ltx-talk)
+\@ifclassloaded { ltx-talk }
+  { \bool_if:NT \g__ally_tagging_bool { \tagpdfsetup { role/new-tag = frametitle/H2 } } }
+  { }
+
+% ---------------------------------------------------------------- title
+\NewDocumentCommand \documenttitle { m }
+  {
+    \title {#1}
+    \hypersetup { pdftitle = {#1} }
+  }
+\hypersetup { pdfdisplaydoctitle = true }
+\ExplSyntaxOff
+
+% ---------------------------------------------------------------- palette
+% Text colours, each at least 5.4:1 on white and 4.9:1 on a11ypaper (WCAG AA asks 4.5:1 for
+% text, 3:1 for large text and graphics). Never let colour alone carry meaning.
+\definecolor{a11yink}{HTML}{1A1A1A}    % 17.4:1
+\definecolor{a11ygray}{HTML}{595959}   %  7.0:1
+\definecolor{a11yblue}{HTML}{1F4E99}   %  8.1:1
+\definecolor{a11yred}{HTML}{B3261E}    %  6.5:1
+\definecolor{a11ygreen}{HTML}{1B6E20}  %  6.4:1
+\definecolor{a11yorange}{HTML}{A04A00} %  6.0:1
+\definecolor{a11ypurple}{HTML}{6A3D9A} %  7.6:1
+\definecolor{a11yteal}{HTML}{00676B}   %  6.7:1
+\definecolor{a11ygold}{HTML}{8A6100}   %  5.5:1 (a lighter gold failed contrast in practice)
+\definecolor{a11ypaper}{HTML}{F2F2F2}  % background tint only
+\endinput

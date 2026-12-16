@@ -1,0 +1,3 @@
+# check_notebooks.py and apply_alt.py use the Python standard library only.
+# nbconvert 7+ is needed to export notebooks to HTML (and for the optional round-trip test):
+nbconvert>=7

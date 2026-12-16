@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample notes: sorting</title>
+<style>
+  body { font: 18px/1.6 system-ui, sans-serif; color: #1b2733; margin: 0; }
+  .skip { position: absolute; left: -9999px; }
+  .skip:focus { left: 8px; top: 8px; background: #fff; padding: 4px 8px; }
+  main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+  a { color: #0b4f8a; }
+  :focus-visible { outline: 3px solid #0b4f8a; outline-offset: 2px; }
+  .scroll { overflow-x: auto; }
+  img { max-width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the notes</a>
+<header><p>Sample course notes</p></header>
+<main id="main" tabindex="-1">
+  <h1>Sorting</h1>
+  <p>Sorting puts items in order. See <a href="#merge">merge sort</a>.</p>
+  <h2 id="merge">Merge sort</h2>
+  <figure>
+    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Crect width='120' height='60' fill='%23dde6f0'/%3E%3C/svg%3E"
+         alt="Two sorted lists, 1 4 and 2 3, merge into the list 1 2 3 4." width="120" height="60">
+    <figcaption>Figure 1. Merging two sorted lists.</figcaption>
+  </figure>
+  <div class="scroll" tabindex="0" role="region" aria-label="Table 1, scrolls sideways">
+    <table>
+      <caption>Table 1. Running times</caption>
+      <thead><tr><th scope="col">Algorithm</th><th scope="col">Worst case</th></tr></thead>
+      <tbody><tr><th scope="row">Merge sort</th><td>n log n</td></tr></tbody>
+    </table>
+  </div>
+  <p>The recurrence is <math alttext="T of n equals 2 T of n over 2 plus n"><mi>T</mi><mo>(</mo><mi>n</mi><mo>)</mo><mo>=</mo><mn>2</mn><mi>T</mi><mo>(</mo><mi>n</mi><mo>/</mo><mn>2</mn><mo>)</mo><mo>+</mo><mi>n</mi></math>.</p>
+  <details><summary>Show the answer</summary><p>The answer is n log n.</p></details>
+</main>
+<footer><p>Sample footer</p></footer>
+</body>
+</html>

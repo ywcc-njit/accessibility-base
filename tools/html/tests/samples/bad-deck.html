@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample deck with keyboard problems</title>
+<style>
+  body { font: 20px/1.5 system-ui, sans-serif; margin: 0; }
+  .slide { display: none; padding: 2rem; }
+  .slide.current { display: block; }
+  button:focus, a:focus { outline: none; }          /* problem: focus cannot be seen */
+  .fake { display: inline-block; padding: 4px 10px; border: 1px solid #333; cursor: pointer; }
+  #panel { border: 2px solid #333; padding: 1rem; }
+</style>
+</head>
+<body>
+<main>
+  <section class="slide current" id="s1"><h1>First slide</h1><p>Text.</p></section>
+  <section class="slide" id="s2"><h2>Second slide</h2><p>More text.</p></section>
+  <section class="slide" id="s3"><h2>Third slide</h2></section>
+  <nav aria-label="Slide controls">
+    <span class="fake" onclick="go(1)">Next</span>                 <!-- problem: not focusable -->
+    <button type="button" id="contents">Contents</button>
+    <button type="button" id="noop">Does nothing</button>
+  </nav>
+  <div id="panel" role="dialog" aria-modal="true" aria-label="Contents" hidden>
+    <p><a href="#s1">First slide</a></p>
+    <p><button type="button" id="close">Close</button></p>
+  </div>
+</main>
+<script>
+  // Problems: no live region; letter shortcuts with no off switch; Space always turns the
+  // slide; the dialog does not take focus, keep focus inside, close on Escape or restore focus.
+  let index = 0;
+  const slides = [...document.querySelectorAll('.slide')];
+  function go(step) {
+    index = Math.max(0, Math.min(slides.length - 1, index + step));
+    slides.forEach((s, i) => s.classList.toggle('current', i === index));
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'n') { go(1); }
+    if (e.key === 'ArrowLeft' || e.key === 'p') go(-1);
+  });
+  document.getElementById('contents').addEventListener('click', () => { document.getElementById('panel').hidden = false; });
+  document.getElementById('close').addEventListener('click', () => { document.getElementById('panel').hidden = true; });
+</script>
+</body>
+</html>

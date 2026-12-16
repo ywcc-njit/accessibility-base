@@ -1,0 +1,64 @@
+\DocumentMetadata{lang=en-US,pdfversion=1.7,tagging=on}
+% Slides that can be tagged: the ltx-talk class (beamer refuses \DocumentMetadata).
+% Differences from a beamer deck: every frame has a braced title ({} if none); a frame with
+% verbatim material is frame* (there is no [fragile]); the deck title goes on the first frame
+% with \taggedheading{H1}{...}; frame titles are tagged H2 by a11y-base.
+% Build: build.ps1 slides-example   (Windows)   or   sh build.sh slides-example
+\documentclass[aspect-ratio=16:9,11pt,frame-title-arg]{ltx-talk}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usepackage{a11y-base}
+
+\documenttitle{Lecture 2: Sorting by counting}
+
+\begin{document}
+
+\begin{frame}{}
+  \vspace{12mm}
+  \taggedheading{H1}{\Large\bfseries\color{a11yblue} Lecture 2: Sorting by counting}
+  \vspace{4mm}
+  {\color{a11ygray} Example deck for the a11y-base template\par}
+\end{frame}
+
+\begin{frame}{The idea}
+  \begin{itemize}
+    \item Count how often each key occurs.
+    \item Turn the counts into starting positions.
+    \item Place each item at its position.
+  \end{itemize}
+  With $k$ possible keys and $n$ items the work is
+  \mathalt{order n plus k}{$O(n+k)$}.
+\end{frame}
+
+\begin{frame}{Counts for the input 3, 1, 3, 0}
+  \begin{center}
+  \headerrowcol
+  \begin{tabular}{l|cccc}
+    Key   & 0 & 1 & 2 & 3 \\ \hline
+    Count & 1 & 1 & 0 & 2 \\
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Positions}
+  \begin{center}
+  \begin{tikzpicture}[alt={Four boxes in a row, numbered 0 to 3, holding the sorted keys
+      0, 1, 3, 3. An arrow points from the count of key 3 to box 2, where the threes start.}]
+    \foreach \i/\v in {0/0,1/1,2/3,3/3} {
+      \draw[a11yblue,thick] (\i*1.2,0) rectangle ++(1,1);
+      \node at (\i*1.2+0.5,0.5) {\v};
+      \node[a11ygray,below] at (\i*1.2+0.5,0) {\small\i};
+    }
+    \draw[a11yorange,->,thick] (4.2,1.6) node[right] {count of 3 = 2} -- (2.9,1.05);
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame*}{Code}
+\begin{verbatim}
+for x in items:
+    count[x] += 1
+\end{verbatim}
+\end{frame*}
+
+\end{document}

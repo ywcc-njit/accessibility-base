@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample deck with letter shortcuts and an off switch</title>
+<style>
+  body { font: 20px/1.5 system-ui, sans-serif; margin: 1rem; }
+  :focus-visible { outline: 3px solid #0b4f8a; outline-offset: 2px; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<h1>Shortcut sample</h1>
+<main>
+  <section class="slide" id="s1" aria-roledescription="slide" aria-label="Slide 1"><h2>One</h2></section>
+  <section class="slide" id="s2" aria-roledescription="slide" aria-label="Slide 2" hidden><h2>Two</h2></section>
+  <p><label><input type="checkbox" id="letter-keys" checked> Single-letter shortcuts (N next, P previous)</label></p>
+</main>
+<p id="status" class="visually-hidden" role="status"></p>
+<script>
+  let index = 0;
+  const slides = [...document.querySelectorAll('.slide')];
+  const toggle = document.getElementById('letter-keys');
+  function go(i) {
+    index = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => { s.hidden = k !== index; });
+    document.getElementById('status').textContent = `Slide ${index + 1} of ${slides.length}`;
+  }
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input, textarea, select')) return;
+    if (e.key === 'ArrowRight') go(index + 1);
+    if (e.key === 'ArrowLeft') go(index - 1);
+    if (toggle.checked && e.key === 'n') go(index + 1);
+    if (toggle.checked && e.key === 'p') go(index - 1);
+  });
+</script>
+</body>
+</html>

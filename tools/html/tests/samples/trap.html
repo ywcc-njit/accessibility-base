@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample page with a keyboard trap</title>
+<style>:focus-visible { outline: 3px solid #0b4f8a; }</style>
+</head>
+<body>
+<main>
+  <h1>Code exercise</h1>
+  <p><label for="code">Your code</label></p>
+  <!-- Problem: the editor keeps Tab for indentation and offers no way out. -->
+  <textarea id="code" rows="4" cols="30"></textarea>
+  <p><button type="button" onclick="this.textContent = 'Submitted'">Submit</button></p>
+</main>
+<script>
+  document.getElementById('code').addEventListener('keydown', e => {
+    if (e.key === 'Tab') { e.preventDefault(); e.target.value += '\t'; }
+  });
+</script>
+</body>
+</html>

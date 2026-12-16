@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Change: the title (it names the lecture, and becomes the PDF title when printed). -->
+<title>Lecture 3: Sorting (slides)</title>
+<link rel="stylesheet" href="deck.css">
+</head>
+<body>
+<a class="skip-link" href="#deck-stage">Skip to the slides</a>
+
+<header class="deck-header">
+  <!-- Keep: one h1 for the whole deck; every slide title is an h2 under it. -->
+  <h1>Lecture 3: Sorting</h1>
+  <nav class="deck-controls" aria-label="Slide controls">
+    <button type="button" data-deck="prev">Previous</button>
+    <span class="deck-position" aria-hidden="true">1 / 5</span>
+    <button type="button" data-deck="next">Next</button>
+    <button type="button" data-deck="contents" aria-haspopup="dialog">Contents</button>
+    <button type="button" data-deck="reading" aria-pressed="false">Reading view</button>
+  </nav>
+</header>
+
+<main id="deck-stage" class="deck-stage" tabindex="-1">
+
+  <section class="slide title-slide" id="slide-1" aria-roledescription="slide" aria-labelledby="slide-1-title">
+    <h2 id="slide-1-title">Sorting: putting things in order</h2>
+    <p class="subtitle">Merge sort and its running time</p>
+  </section>
+
+  <section class="slide" id="slide-2" aria-roledescription="slide" aria-labelledby="slide-2-title">
+    <h2 id="slide-2-title">Merging two sorted lists</h2>
+    <!-- Keep: alt says what the picture shows; the visible description carries the detail.
+         Describe only what is on screen now, never an answer that is still hidden. -->
+    <figure>
+      <svg role="img" aria-labelledby="fig-merge-title" aria-describedby="fig-merge-desc" viewBox="0 0 300 90" width="300" height="90">
+        <title id="fig-merge-title">Two sorted lists merging into one</title>
+        <rect x="5" y="5" width="120" height="30" fill="#dfe8f2" stroke="#0b4f8a"/>
+        <text x="20" y="26" font-size="16" fill="#1b2733">1  4  7</text>
+        <rect x="5" y="50" width="120" height="30" fill="#dfe8f2" stroke="#0b4f8a"/>
+        <text x="20" y="71" font-size="16" fill="#1b2733">2  3  9</text>
+        <rect x="170" y="27" width="125" height="30" fill="#ffffff" stroke="#0b4f8a"/>
+        <text x="180" y="48" font-size="16" fill="#1b2733">1 2 3 4 7 9</text>
+      </svg>
+      <figcaption>Figure 1. Merging takes the smaller front item each time.</figcaption>
+      <p class="figure-description" id="fig-merge-desc">Description: the lists 1, 4, 7 and 2, 3, 9 are
+        combined into 1, 2, 3, 4, 7, 9 by repeatedly taking the smaller of the two front items.</p>
+    </figure>
+  </section>
+
+  <section class="slide" id="slide-3" aria-roledescription="slide" aria-labelledby="slide-3-title">
+    <h2 id="slide-3-title">Check your understanding</h2>
+    <p>How many comparisons does merging two lists of 3 items need, at most?</p>
+    <!-- Keep: a real button with aria-expanded and aria-controls; the answer stays in the HTML,
+         so anything secret must be removed from the student copy, not just hidden. -->
+    <button type="button" class="reveal" aria-expanded="false" aria-controls="answer-3">Show answer</button>
+    <div class="reveal-content" id="answer-3" hidden>
+      <p>At most 5: every comparison places one item, and the last item needs none.</p>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-4" aria-roledescription="slide" aria-labelledby="slide-4-title">
+    <h2 id="slide-4-title">Running time</h2>
+    <!-- Keep: native MathML with alttext (spoken words). See playbooks/math.md for math. -->
+    <p>The recurrence is
+      <math display="block" alttext="T of n equals 2 T of n over 2, plus n">
+        <mi>T</mi><mo>(</mo><mi>n</mi><mo>)</mo><mo>=</mo><mn>2</mn><mi>T</mi><mo>(</mo><mfrac><mi>n</mi><mn>2</mn></mfrac><mo>)</mo><mo>+</mo><mi>n</mi>
+      </math>
+    </p>
+    <div class="scroll" tabindex="0" role="region" aria-labelledby="table-times-caption">
+      <table>
+        <caption id="table-times-caption">Table 1. Comparisons for n items</caption>
+        <thead><tr><th scope="col">Algorithm</th><th scope="col">Best case</th><th scope="col">Worst case</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Insertion sort</th><td>n</td><td>n squared</td></tr>
+          <tr><th scope="row">Merge sort</th><td>n log n</td><td>n log n</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-5" aria-roledescription="slide" aria-labelledby="slide-5-title">
+    <h2 id="slide-5-title">Try it: levels of the recursion</h2>
+    <!-- Keep: a labelled native control; the result is announced politely. -->
+    <p><label for="items">Number of items</label>
+      <input type="range" id="items" min="2" max="64" step="1" value="8"></p>
+    <p id="levels-result" aria-live="polite">8 items need 3 levels of halving.</p>
+  </section>
+
+</main>
+
+<dialog id="deck-contents" aria-labelledby="deck-contents-title">
+  <h2 id="deck-contents-title">Contents</h2>
+  <ol></ol>
+  <button type="button" data-deck="close">Close</button>
+</dialog>
+
+<!-- Keep: the status region that announces each slide change. -->
+<p id="deck-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
+
+<script src="deck.js"></script>
+<script>
+  // Example widget for slide 5. Replace with your own; keep focus on the control.
+  (() => {
+    const input = document.getElementById('items');
+    const result = document.getElementById('levels-result');
+    const update = () => {
+      const n = Number(input.value);
+      const levels = Math.ceil(Math.log2(n));
+      result.textContent = `${n} items need ${levels} level${levels === 1 ? '' : 's'} of halving.`;
+      input.setAttribute('aria-valuetext', `${n} items`);
+    };
+    input.addEventListener('input', update);
+    update();
+  })();
+</script>
+</body>
+</html>

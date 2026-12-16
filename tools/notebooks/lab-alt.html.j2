@@ -1,0 +1,27 @@
+{%- extends 'lab/index.html.j2' -%}
+{#-
+  nbconvert's default "lab" HTML template, except that output images carry the alt text stored
+  in the output metadata (metadata["image/png"]["alt"]), as the "classic" template already does.
+  Without it, nbconvert 7 writes alt="No description has been provided for this image" on every
+  output image, whatever the notebook says.
+
+  Use:  jupyter nbconvert --to html --template-file tools/notebooks/lab-alt.html.j2 NOTEBOOK.ipynb
+-#}
+
+{% block data_png scoped %}
+{%- set alttext = (output | get_metadata('alt', 'image/png')) or (cell | get_metadata('alt')) -%}
+{%- if alttext -%}
+{{ super() | replace('<img ', '<img alt="' ~ (alttext | escape_html) ~ '" ', 1) }}
+{%- else -%}
+{{ super() }}
+{%- endif -%}
+{% endblock data_png %}
+
+{% block data_jpg scoped %}
+{%- set alttext = (output | get_metadata('alt', 'image/jpeg')) or (cell | get_metadata('alt')) -%}
+{%- if alttext -%}
+{{ super() | replace('<img ', '<img alt="' ~ (alttext | escape_html) ~ '" ', 1) }}
+{%- else -%}
+{{ super() }}
+{%- endif -%}
+{% endblock data_jpg %}
