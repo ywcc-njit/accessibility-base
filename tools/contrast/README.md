@@ -18,6 +18,10 @@ All three take `--json`. Exit codes: 0 all pass, 1 at least one FAIL, 2 usage or
   18.7 px bold in CSS).
 - Shapes and lines in SVG use 3:1 and only `WARN`: decorative shapes are exempt, and the colour
   that matters is the one next to the shape, which the tool cannot know.
+- SVG text and shapes with no `fill` or `stroke` of their own (or set to `inherit`) take it
+  from the nearest enclosing `<g>`, `<svg>` or `<a>` that sets one, as an attribute or in
+  `style="fill:..."`. Text with no fill anywhere is black, as browsers draw it. The background
+  is the first `<rect>` when it covers the whole picture; its fill, too, may come from a `<g>`.
 - Colours whose use is unknown (LaTeX definitions, CSS variables) `FAIL` below 3:1 and `WARN`
   between 3:1 and 4.5:1 ("large text or graphics only").
 - `[background assumed]`: no background was found, so `--bg` (default white) was used. Check
@@ -37,9 +41,9 @@ All three take `--json`. Exit codes: 0 all pass, 1 at least one FAIL, 2 usage or
 ## What it cannot check
 
 Text drawn inside pictures (PNG, JPG, screenshots, slides saved as images), gradients,
-transparency, colours set by scripts or inherited from another file, and whether colour is the
-only way a meaning is shown. For pictures, sample the two colours with a colour picker and use
-`ratio`.
+transparency, colours set by scripts, by class rules in an SVG `<style>` block or inherited
+from another file, and whether colour is the only way a meaning is shown. For pictures, sample
+the two colours with a colour picker and use `ratio`.
 
 ## Test
 

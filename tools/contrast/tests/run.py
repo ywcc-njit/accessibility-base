@@ -150,6 +150,40 @@ def main():
         case("svg: a line takes its stroke from the group, and is not judged on fill",
              [(r["context"], r["fg"]) for r in rows if r["context"].startswith("<line>")] == [("<line> stroke", "#CCCCCC")],
              str([(r["context"], r["fg"]) for r in rows]))
+        axis = tmp / "axis.svg"
+        axis.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">\n'
+                        '<g fill="#737373" font-size="12"><text x="1" y="9">tick</text>'
+                        '<text x="1" y="20" fill="inherit">said inherit</text>'
+                        '<text x="1" y="30" fill="#222222">own fill</text></g>\n'
+                        '<g style="fill:#737373;stroke:#737373"><g font-size="12"><text x="1" y="40">deep</text>'
+                        '<circle cx="5" cy="5" r="3"/></g></g>\n'
+                        '<!-- <g fill="#BBBBBB"> -->\n'
+                        '<g fill="#737373"><!-- </g> --><text x="1" y="50">after a comment</text></g></svg>')
+        code, out = run("scan", str(axis), "--json")
+        rows = json.loads(out)["results"]
+        by = {r["context"]: r for r in rows}
+        tick = by.get("<text> tick", {})
+        case("svg: text in <g fill=\"#737373\"> is measured at 4.74:1, not as black",
+             tick.get("fg") == "#737373" and tick.get("ratio") == 4.74 and tick.get("status") == "PASS", str(tick))
+        case("svg: fill=\"inherit\" on the text takes the group's colour",
+             by.get("<text> said inherit", {}).get("fg") == "#737373", out[:300])
+        case("svg: the text's own fill wins over the group's", by.get("<text> own fill", {}).get("fg") == "#222222", out[:300])
+        case("svg: style=\"fill:...\" on a <g> reaches text two groups down",
+             by.get("<text> deep", {}).get("fg") == "#737373" and by["<text> deep"]["ratio"] == 4.74, out[:300])
+        case("svg: a shape takes both fill and stroke from an ancestor <g style>",
+             sorted((r["context"], r["fg"]) for r in rows if r["context"].startswith("<circle>"))
+             == [("<circle> fill", "#737373"), ("<circle> stroke", "#737373")], str([(r["context"], r["fg"]) for r in rows]))
+        case("svg: <g> and </g> inside comments are ignored",
+             by.get("<text> after a comment", {}).get("fg") == "#737373", out[:300])
+        dark = tmp / "dark.svg"
+        dark.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">'
+                        '<g fill="#000000"><rect width="200" height="100"/></g>'
+                        '<text x="1" y="9" fill="#FFFFFF">light</text></svg>')
+        code, out = run("scan", str(dark), "--json")
+        rows = json.loads(out)["results"]
+        case("svg: a full-size background rect may take its fill from a <g>",
+             [(r["context"], r["bg"], r["status"]) for r in rows] == [("<text> light", "#000000", "PASS")] and code == 0,
+             str([(r["context"], r["bg"], r["status"]) for r in rows]))
         bad = tmp / "notes.docx"
         bad.write_text("x")
         code, out = run("scan", str(bad))

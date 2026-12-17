@@ -15,10 +15,12 @@ What it checks
              be told apart.
     scan     best-effort extraction of colours: CSS rules and style attributes (color with
              background in the same rule), HTML <font color>, SVG text fill (text) and shape
-             stroke/fill (graphics), including fill and stroke inherited from an enclosing <g>, LaTeX \\definecolor, \\colorlet, \\textcolor, \\color and
-             \\colorbox. Colours whose use is unknown (palette entries, LaTeX definitions, CSS
-             variables) FAIL below 3:1 and WARN between 3:1 and 4.5:1 ("large text or graphics
-             only").
+             stroke/fill (graphics), LaTeX \\definecolor, \\colorlet, \\textcolor, \\color and
+             \\colorbox. An SVG element with no fill or stroke of its own (or set to inherit)
+             takes it from the nearest enclosing <g>, <svg> or <a> that sets one, as an attribute
+             or in style=; text with none at all is black. Colours whose use is unknown (palette
+             entries, LaTeX definitions, CSS variables) FAIL below 3:1 and WARN between 3:1 and
+             4.5:1 ("large text or graphics only").
 
 Every failing colour gets a suggestion: the nearest shade of the same hue (HLS lightness moved
 toward black or white) that passes, aimed a little above the threshold (--margin, default 0.2)
@@ -325,50 +327,69 @@ def _attr(tag, name):
     return m.group(1)[1:-1] if m else None
 
 
-def scan_svg(text, rows, args, src, base_line=0):
-    bg = args.bg
-    # The first <rect> is taken as the background when it covers the whole picture.
-    root = re.search(r"<svg\b[^>]*>", text)
-    m = re.search(r"<rect\b[^>]*>", text)
-    if m:
-        rect = m.group(0)
-        width = _attr(rect, "width")
-        full = width == "100%" or (root is not None and width is not None and width == _attr(root.group(0), "width"))
-        if full and _attr(rect, "x") in (None, "0") and _attr(rect, "y") in (None, "0"):
-            fill = _attr(rect, "fill") or _decls(_attr(rect, "style") or "").get("fill")
-            try:
-                bg = parse_colour(fill) if fill else bg
-            except ColourError:
-                pass
-    # fill and stroke set on <g> (or <svg>, <a>) apply to everything inside it, unless overridden.
+def _svg_paint(tag, prop):
+    """An SVG element's own fill or stroke (style= wins over the attribute); None if unset or inherit."""
+    val = _decls(_attr(tag, "style") or "").get(prop) or _attr(tag, prop)
+    if val is None or val.strip().lower() in ("", "inherit"):
+        return None
+    return val.strip()
+
+
+def _svg_elements(text):
+    """Yield (match, tag, inherited paint) for each opening SVG element that is not a container.
+
+    fill and stroke set on <svg>, <g>, <a>, <symbol> or <switch>, as attributes or in style=,
+    apply to everything inside it unless an inner element sets its own: the paint is the
+    nearest enclosing container's value for each of the two.
+    """
     inherited = [{}]
-    containers = ("svg", "g", "a", "symbol", "switch")
     for m in re.finditer(r"<(/?)([A-Za-z][\w:-]*)\b([^>]*?)(/?)>", text):
         closing, tag, selfclosing = m.group(1), m.group(2).lower(), m.group(4)
-        attrs = m.group(0)
-        if tag in containers:
+        if tag in ("svg", "g", "a", "symbol", "switch"):
             if closing:
                 if len(inherited) > 1:
                     inherited.pop()
             elif not selfclosing:
-                own = _decls(_attr(attrs, "style") or "")
                 paint = dict(inherited[-1])
                 for prop in ("fill", "stroke"):
-                    val = own.get(prop) or _attr(attrs, prop)
-                    if val and val.lower() != "inherit":
+                    val = _svg_paint(m.group(0), prop)
+                    if val:
                         paint[prop] = val
                 inherited.append(paint)
+        elif not closing:
+            yield m, tag, inherited[-1]
+
+
+def scan_svg(text, rows, args, src, base_line=0):
+    # Blank out comments (keeping offsets and line numbers): a commented-out <g> is not a group.
+    text = re.sub(r"<!--.*?-->", lambda c: re.sub(r"[^\n]", " ", c.group(0)), text, flags=re.S)
+    elements = list(_svg_elements(text))
+    bg = args.bg
+    # The first <rect> is taken as the background when it covers the whole picture. Its fill may
+    # come from an enclosing <g>.
+    root = re.search(r"<svg\b[^>]*>", text)
+    first = next(((m, paint) for m, tag, paint in elements if tag == "rect"), None)
+    if first:
+        rect, paint = first[0].group(0), first[1]
+        width = _attr(rect, "width")
+        full = width == "100%" or (root is not None and width is not None and width == _attr(root.group(0), "width"))
+        if full and _attr(rect, "x") in (None, "0") and _attr(rect, "y") in (None, "0"):
+            fill = _svg_paint(rect, "fill") or paint.get("fill")
+            try:
+                bg = parse_colour(fill) if fill else bg
+            except ColourError:
+                pass
+    for m, tag, inherited in elements:
+        if tag not in ("text", "tspan", "line", "path", "rect", "circle", "ellipse", "polyline", "polygon"):
             continue
-        if closing or tag not in ("text", "tspan", "line", "path", "rect", "circle", "ellipse",
-                                  "polyline", "polygon"):
-            continue
+        attrs = m.group(0)
         style = _decls(_attr(attrs, "style") or "")
         line = base_line + _line_of(text, m.start())
         if tag in ("text", "tspan"):
-            fill = style.get("fill") or _attr(attrs, "fill")
+            fill = _svg_paint(attrs, "fill")
             if fill is None and tag == "tspan":
-                continue
-            fill = fill or inherited[-1].get("fill") or "#000000"
+                continue          # same colour as its <text>, which is already reported
+            fill = fill or inherited.get("fill") or "#000000"
             try:
                 fg = parse_colour(fill)
             except ColourError:
@@ -385,7 +406,7 @@ def scan_svg(text, rows, args, src, base_line=0):
             for prop in ("stroke", "fill"):
                 if prop == "fill" and tag == "line":
                     continue  # a line has no inside to fill
-                val = style.get(prop) or _attr(attrs, prop) or inherited[-1].get(prop)
+                val = _svg_paint(attrs, prop) or inherited.get(prop)
                 if not val or val.lower() in ("none", "transparent") or val.startswith("url"):
                     continue
                 try:

@@ -38,7 +38,7 @@ examples build with pdfLaTeX and with LuaLaTeX, 0 log problems, and `check_pdf.p
 
 | Command | Use |
 | --- | --- |
-| `\documenttitle{Week 3: Regression}` | Title of the document and of the PDF; viewers show it instead of the file name. |
+| `\documenttitle{Week 3 -- Regression}` | Title of the document and of the PDF; viewers show it instead of the file name. `--` and `---` become an en dash (–) and an em dash (—) in the PDF title, as they do on the page. A later `\hypersetup{pdftitle=...}` replaces it and keeps `--` as two hyphens. |
 | `\includegraphics[alt={...}]{file}` | LaTeX's own key: the image's description. |
 | `\begin{tikzpicture}[alt={...}]` | LaTeX's own key: the picture's description. A picture with neither `alt` nor `artifact` is not tagged as a figure at all, and no checker can see that it lacks a description. |
 | `\figalt{...}` | Description for the next picture drawn by a macro (`\dotplot{...}`) or included inside one. |
