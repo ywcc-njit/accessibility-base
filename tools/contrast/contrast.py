@@ -15,7 +15,7 @@ What it checks
              be told apart.
     scan     best-effort extraction of colours: CSS rules and style attributes (color with
              background in the same rule), HTML <font color>, SVG text fill (text) and shape
-             stroke/fill (graphics), LaTeX \\definecolor, \\colorlet, \\textcolor, \\color and
+             stroke/fill (graphics), including fill and stroke inherited from an enclosing <g>, LaTeX \\definecolor, \\colorlet, \\textcolor, \\color and
              \\colorbox. Colours whose use is unknown (palette entries, LaTeX definitions, CSS
              variables) FAIL below 3:1 and WARN between 3:1 and 4.5:1 ("large text or graphics
              only").
@@ -26,7 +26,8 @@ because Ally has flagged colours measured just above 4.5:1.
 
 What it cannot check
     Text drawn inside raster images (PNG, JPG, slides exported as pictures), gradients, transparency,
-    colours set by scripts, inherited colours across files, and whether a colour carries meaning on
+    colours set by scripts or by class rules in an SVG <style> block, inherited colours across
+    files, and whether a colour carries meaning on
     its own (WCAG 1.4.1). Pass/fail uses the exact WCAG thresholds without rounding.
 
 Exit codes: 0 all pass, 1 at least one FAIL, 2 usage or input error.
@@ -339,15 +340,35 @@ def scan_svg(text, rows, args, src, base_line=0):
                 bg = parse_colour(fill) if fill else bg
             except ColourError:
                 pass
-    for m in re.finditer(r"<(text|tspan|line|path|rect|circle|ellipse|polyline|polygon)\b([^>]*)>", text):
-        tag, attrs = m.group(1), m.group(0)
+    # fill and stroke set on <g> (or <svg>, <a>) apply to everything inside it, unless overridden.
+    inherited = [{}]
+    containers = ("svg", "g", "a", "symbol", "switch")
+    for m in re.finditer(r"<(/?)([A-Za-z][\w:-]*)\b([^>]*?)(/?)>", text):
+        closing, tag, selfclosing = m.group(1), m.group(2).lower(), m.group(4)
+        attrs = m.group(0)
+        if tag in containers:
+            if closing:
+                if len(inherited) > 1:
+                    inherited.pop()
+            elif not selfclosing:
+                own = _decls(_attr(attrs, "style") or "")
+                paint = dict(inherited[-1])
+                for prop in ("fill", "stroke"):
+                    val = own.get(prop) or _attr(attrs, prop)
+                    if val and val.lower() != "inherit":
+                        paint[prop] = val
+                inherited.append(paint)
+            continue
+        if closing or tag not in ("text", "tspan", "line", "path", "rect", "circle", "ellipse",
+                                  "polyline", "polygon"):
+            continue
         style = _decls(_attr(attrs, "style") or "")
         line = base_line + _line_of(text, m.start())
         if tag in ("text", "tspan"):
             fill = style.get("fill") or _attr(attrs, "fill")
             if fill is None and tag == "tspan":
                 continue
-            fill = fill or "#000000"
+            fill = fill or inherited[-1].get("fill") or "#000000"
             try:
                 fg = parse_colour(fill)
             except ColourError:
@@ -362,7 +383,9 @@ def scan_svg(text, rows, args, src, base_line=0):
             rows.append(row)
         else:
             for prop in ("stroke", "fill"):
-                val = style.get(prop) or _attr(attrs, prop)
+                if prop == "fill" and tag == "line":
+                    continue  # a line has no inside to fill
+                val = style.get(prop) or _attr(attrs, prop) or inherited[-1].get(prop)
                 if not val or val.lower() in ("none", "transparent") or val.startswith("url"):
                     continue
                 try:

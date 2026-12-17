@@ -53,6 +53,9 @@ own behaviour is in [ally.md](ally.md).
 - **LaTeX command names cannot contain digits.**
 - **`latexmk -file-line-error` changes how errors print,** so `grep '^!'` misses them. Search for
   `Error:` too.
+- **`--` in the PDF title stays two hyphens.** With `\DocumentMetadata` the title is stored as
+  text: TeX's `--` is not turned into a dash there, and `\textendash` is written out by name.
+  `\documenttitle` in `a11y-base.sty` converts `--` and `---`; anywhere else, type the dash itself.
 
 ## HTML notes and slide decks
 
@@ -103,6 +106,10 @@ own behaviour is in [ally.md](ally.md).
   at 1.5:1.
 - **A gold or yellow accent on white almost always fails.** Darken it in the shared palette, not
   slide by slide.
+- **SVG labels often take their colour from a group.** A colour set on `<g fill="…">` applies to
+  the text inside it; a scan that reads only each element sees black and passes pale labels.
+  `contrast.py scan` follows groups, but not class rules in an SVG `<style>` block: check those
+  by hand.
 
 ## Captions and video
 

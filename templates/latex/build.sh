@@ -19,7 +19,8 @@ cd "$(dirname "$0")" || exit 2
 here=$(pwd)
 engine=${ENGINE:-pdflatex}
 python=${PYTHON:-python3}
-command -v "$python" >/dev/null 2>&1 || python=python
+# Run it, not just find it: on Windows, python3 is often the Microsoft Store placeholder.
+"$python" -c "import sys" >/dev/null 2>&1 || python=python
 outdir=${OUTDIR:-pdf}
 checker=${CHECKER:-${A11Y_CHECK_PDF:-$here/../../tools/pdf/check_pdf.py}}
 [ -f "$checker" ] || { echo "check_pdf.py not found at $checker. Set CHECKER or A11Y_CHECK_PDF."; exit 2; }

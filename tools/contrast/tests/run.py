@@ -131,6 +131,25 @@ def main():
         kinds = {(r["kind"], r["status"]) for r in d["results"]}
         case("svg: full-size rect is the background", all(r["bg"] == "#000000" for r in d["results"]), out[:200])
         case("svg: dim text fails, low-contrast line only WARNs", ("text", "FAIL") in kinds and ("graphic", "WARN") in kinds, str(kinds))
+        grouped = tmp / "grouped.svg"
+        grouped.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">'
+                           '<rect width="200" height="100" fill="#ffffff"/>'
+                           '<g fill="#bbbbbb" stroke="#cccccc"><text x="1" y="9">pale</text>'
+                           '<g style="fill:#333333"><text x="1" y="20">dark</text></g>'
+                           '<line x1="0" y1="0" x2="9" y2="9"/></g>'
+                           '<text x="1" y="40">plain</text></svg>')
+        code, out = run("scan", str(grouped), "--json")
+        rows = json.loads(out)["results"]
+        by = {r["context"]: r for r in rows}
+        case("svg: text takes its colour from an enclosing <g>",
+             by.get("<text> pale", {}).get("fg") == "#BBBBBB" and by["<text> pale"]["status"] == "FAIL", out[:300])
+        case("svg: an inner <g> style overrides the outer one",
+             by.get("<text> dark", {}).get("fg") == "#333333" and by["<text> dark"]["status"] == "PASS", out[:300])
+        case("svg: after the group closes, text is black again",
+             by.get("<text> plain", {}).get("fg") == "#000000", out[:300])
+        case("svg: a line takes its stroke from the group, and is not judged on fill",
+             [(r["context"], r["fg"]) for r in rows if r["context"].startswith("<line>")] == [("<line> stroke", "#CCCCCC")],
+             str([(r["context"], r["fg"]) for r in rows]))
         bad = tmp / "notes.docx"
         bad.write_text("x")
         code, out = run("scan", str(bad))

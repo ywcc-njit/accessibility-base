@@ -182,10 +182,17 @@
   { }
 
 % ---------------------------------------------------------------- title
+% The PDF title is a plain string, where TeX's -- and --- would stay two or three hyphens:
+% they become real dashes there, as they do on the page. (\textendash would be written out as
+% its name: with \DocumentMetadata the title is stored as text, so the characters go in directly.)
+\tl_new:N \l__ally_pdftitle_tl
 \NewDocumentCommand \documenttitle { m }
   {
     \title {#1}
-    \hypersetup { pdftitle = {#1} }
+    \tl_set:Nn \l__ally_pdftitle_tl {#1}
+    \tl_replace_all:Nnn \l__ally_pdftitle_tl { --- } { — }
+    \tl_replace_all:Nnn \l__ally_pdftitle_tl { -- } { – }
+    \exp_args:Ne \hypersetup { pdftitle = { \exp_not:V \l__ally_pdftitle_tl } }
   }
 \hypersetup { pdfdisplaydoctitle = true }
 \ExplSyntaxOff
