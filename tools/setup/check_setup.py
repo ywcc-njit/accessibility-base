@@ -269,10 +269,24 @@ def check_node(sysname, finder):
         return comp("node", name, "outdated", found, "the HTML tools need Node.js 18.3 or newer",
                     install, admin="yes" if sysname == "windows" else "no", size="about 30 MB download", after=after)
     if off_path:
-        return comp("node", name, "off-path", found,
-                    "installed, but this shell's PATH does not include %s" % Path(exe).parent,
-                    [], after=after + "; or call node by its full path")
-    return comp("node", name, "ok", found)
+        c = comp("node", name, "off-path", found,
+                 "installed, but this shell's PATH does not include %s" % Path(exe).parent,
+                 [], after=after + "; or call node and npm by their full paths (the commands below do)")
+    else:
+        c = comp("node", name, "ok", found)
+    c["path"] = str(exe)
+    return c
+
+
+def node_commands(node, sysname):
+    """How to call npm and node, given the Node.js component: by full path when it is off the PATH."""
+    if not node or node.get("status") != "off-path" or not node.get("path"):
+        return "npm", "node"
+    folder = Path(node["path"]).parent
+    if sysname == "windows":
+        return '"%s"' % (folder / "npm.cmd"), '"%s"' % node["path"]
+    # npm is a script that runs `node` from PATH, so put the folder first for that one command
+    return 'PATH="%s:$PATH" npm' % folder, '"%s"' % node["path"]
 
 
 def package_version(pkg_json):
@@ -282,14 +296,15 @@ def package_version(pkg_json):
         return None
 
 
-def check_html_packages():
+def check_html_packages(sysname, node=None):
     name = "HTML tool packages (playwright, axe-core)"
     pw_env, axe_env = os.environ.get("PLAYWRIGHT_MODULE"), os.environ.get("AXE_PATH")
     pw_dir = Path(pw_env) if pw_env else HTML_TOOLS / "node_modules" / "playwright"
     axe_file = Path(axe_env) if axe_env else HTML_TOOLS / "node_modules" / "axe-core" / "axe.min.js"
     pw_v = package_version(pw_dir / "package.json")
     axe_ok = axe_file.is_file()
-    install = ['npm --prefix "%s" install' % HTML_TOOLS]
+    npm, _ = node_commands(node, sysname)
+    install = ['%s --prefix "%s" install' % (npm, HTML_TOOLS)]
     if pw_v and axe_ok:
         axe_v = package_version(axe_file.parent / "package.json") or "?"
         src = " (from PLAYWRIGHT_MODULE / AXE_PATH)" if (pw_env or axe_env) else ""
@@ -323,7 +338,7 @@ def playwright_chromium(sysname):
     return None
 
 
-def check_browser(sysname, finder):
+def check_browser(sysname, finder, node=None):
     name = "Chrome, Edge or Playwright's Chromium"
     env = os.environ.get("BROWSER_PATH")
     if env and Path(env).is_file():
@@ -341,8 +356,9 @@ def check_browser(sysname, finder):
         if pw:
             return comp("browser", name, "ok", "Playwright Chromium in %s" % pw)
     cli = HTML_TOOLS / "node_modules" / "playwright" / "cli.js"
+    _, node_cmd = node_commands(node, sysname)
     return comp("browser", name, "missing", "", "the HTML tools drive a Chromium browser",
-                ['node "%s" install chromium' % cli, "or install Google Chrome or Microsoft Edge"],
+                ['%s "%s" install chromium' % (node_cmd, cli), "or install Google Chrome or Microsoft Edge"],
                 admin="no", size="about 150 MB download", after="needs the HTML tool packages first")
 
 
@@ -490,18 +506,23 @@ def plan(areas):
 
 
 def run_checks(ids, sysname, finder):
+    done = {}
     fns = {
         "python": lambda: check_python(sysname),
         "pypdf": lambda: check_pypdf(sysname),
         "node": lambda: check_node(sysname, finder),
-        "html-packages": check_html_packages,
-        "browser": lambda: check_browser(sysname, finder),
+        "html-packages": lambda: check_html_packages(sysname, done.get("node")),
+        "browser": lambda: check_browser(sysname, finder, done.get("node")),
         "tex": lambda: check_tex(sysname, finder),
         "poppler": lambda: check_poppler(sysname, finder),
         "word": lambda: check_word(sysname),
         "nbconvert": lambda: check_nbconvert(sysname),
     }
-    return [fns[i]() for i in ids]
+    out = []
+    for i in ids:         # in ORDER, so Node.js is checked before the items that use it
+        done[i] = fns[i]()
+        out.append(done[i])
+    return out
 
 
 def text_report(r):

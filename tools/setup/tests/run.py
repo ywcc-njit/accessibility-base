@@ -191,7 +191,36 @@ def main():
         j = as_json(r)
         case("--need adds to the areas found", j and j["areas"] == ["pdf", "captions"], j and j["areas"])
 
-        # 10 it changes nothing
+        # 10 Node installed but off the PATH (a session started before the install): the next
+        #    commands must call npm and node by full path, or they fail in that same session
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_setup", str(TOOL))
+        cs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cs)
+        node_exe = tmp / "nodejs" / "node.exe"
+        off = {"status": "off-path", "path": str(node_exe)}
+        npm, node = cs.node_commands(off, "windows")
+        case("off the PATH on Windows: npm.cmd and node.exe by full path",
+             npm == '"%s"' % (node_exe.parent / "npm.cmd") and node == '"%s"' % node_exe, (npm, node))
+        npm, node = cs.node_commands(off, "macos")
+        case("off the PATH on macOS: npm with Node's folder first on PATH",
+             npm.startswith('PATH="%s:' % node_exe.parent) and npm.endswith(" npm"), npm)
+        case("on the PATH: plain npm and node",
+             cs.node_commands({"status": "ok", "path": str(node_exe)}, "windows") == ("npm", "node"))
+        saved = {k: os.environ.get(k) for k in ("PLAYWRIGHT_MODULE", "AXE_PATH")}
+        os.environ.update(no_packages)
+        try:
+            c = cs.check_html_packages("windows", off)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        case("the package install command uses that npm",
+             c["install"] and c["install"][0].startswith('"%s"' % (node_exe.parent / "npm.cmd")), c["install"])
+
+        # 11 it changes nothing
         before = snapshot(tmp)
         run([str(html), "--path", str(empty)], tmp, no_packages)
         run([str(tex), "--json", "--path", str(good)], tmp)

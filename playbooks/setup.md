@@ -52,7 +52,8 @@ Python and Word, not Node.js or TeX Live.
    - Run long installs in the background (TeX Live takes an hour or more).
 5. **After each install, check again.** A program installed after the shell started is not on
    its PATH: the checker says `OFF-PATH` and where it is. Start a new terminal or agent session,
-   or call the program by its full path for the rest of this one.
+   or call the program by its full path for the rest of this one. For Node.js the checker does
+   that for you: while Node is `OFF-PATH`, it prints the npm and browser commands with full paths.
 6. **Run the tests** the checker lists, for each area. They build tiny inputs and run the tools
    for real; the HTML tests take about a minute.
 7. **Record** in the register (template:
@@ -78,8 +79,10 @@ A pass here says the tools can run. It says nothing about the materials.
 - **The Microsoft Store's `python`.** On Windows without Python, `python` can be a Store stub
   that prints "Python was not found" or opens the Store. That is not Python; install it (step 1).
 - **PATH after an install.** winget and the installers change PATH for new processes only, so a
-  terminal or agent session started before the install still cannot find the program. The
-  checker reports this as `OFF-PATH`, with the program's location.
+  terminal or agent session started before the install still cannot find the program. On a test
+  machine, winget installed Node.js 26.15.0 (with one administrator prompt) and the agent session
+  that ran it found neither `node` nor `npm` afterwards. The checker reported `OFF-PATH`; npm
+  called by its full path installed the packages, and `tools/html/tests/run.py` passed.
 - **Administrator rights.** winget's Node.js installer asks for them. On a managed laptop the
   request can fail or need IT. Without them: the Node.js zip from nodejs.org, unpacked into an
   ordinary folder such as `%USERPROFILE%\tools\node`, with that folder on PATH.
