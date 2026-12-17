@@ -56,6 +56,10 @@ none given, the tools use `node_modules` here and try Playwright's Chromium, the
 
 ## Install
 
+`python tools/setup/check_setup.py --need html` says what is missing here (Node.js, these
+packages, a browser) and prints the commands below with this library's paths
+([playbooks/setup.md](../../playbooks/setup.md)).
+
 **Node.js first.** Many faculty machines do not have it. Check with `node --version`; it must be
 18 or newer. If it is missing, ask the instructor before installing it, because it is a
 system-wide install:

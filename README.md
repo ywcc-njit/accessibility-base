@@ -26,8 +26,12 @@ decisions with the instructor.
 - A **Canvas API token** only if the agent is to read or update Canvas for you. Keep it in an
   environment variable or a file outside any repository.
 
-The agent installs what it needs when it first runs a tool. Tell it which of these you already
-have.
+You do not have to install these first. Ask the agent to set up ("Check what this folder needs
+and set up the tools"). It runs `tools/setup/check_setup.py`, shows you what your materials need
+and what is missing, with the size of each piece and whether it needs administrator rights, and
+asks before installing each one. You answer Claude Code's permission prompt for every install
+command, and Windows may ask you for administrator approval. Word is the exception: it comes with
+your NJIT Microsoft 365 account, and the agent cannot install it.
 
 ## Using it
 
@@ -48,6 +52,8 @@ have.
    - Codex: open both folders in the workspace, or tell it where this repository is.
 
 4. **Ask for what you want**, for example:
+
+   > Check what this folder needs and set up the tools. Ask me before installing anything.
 
    > Take stock of the materials in this folder for accessibility, measure where they stand, and
    > propose what to fix first. Don't change anything yet.

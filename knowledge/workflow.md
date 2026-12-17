@@ -41,6 +41,10 @@ the register:
 `<lib>` is the path of this library. Run the tools from the materials folder, so the outputs land
 there.
 
+On a machine where the tools have not run yet, or when a checker cannot start (a missing program
+or package), set up first: [playbooks/setup.md](../playbooks/setup.md). A check that did not run
+is recorded as not run, never replaced by a by-hand result written as if it were the check.
+
 | Format | Checker |
 | --- | --- |
 | PDF | `python <lib>/tools/pdf/check_pdf.py FILE.pdf --json` |

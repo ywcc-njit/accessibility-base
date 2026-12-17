@@ -28,6 +28,13 @@ reason).
 Dated, with who decided. Example: 2026-12-02, instructor: keep the original slide colours on the
 title slides (measured 5.3:1 or better).
 
+## Setup
+
+Dated: the `tools/setup/check_setup.py` result, what was installed (with versions), what the
+instructor declined, and which checks therefore cannot run. Example: 2026-12-02, Node.js 22.12
+installed with the instructor's yes; `tools/html/tests/run.py` passes. TeX Live not needed (no
+LaTeX here).
+
 ## Not checked
 
 Say what was not checked and why: screen reader, PDF/UA validator, Ally score, caption accuracy.
