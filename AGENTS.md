@@ -29,6 +29,7 @@ options.
 
 | Material | Playbook |
 | --- | --- |
+| Setting up the tools on a machine: before the first baseline, or when a tool is missing | [playbooks/setup.md](playbooks/setup.md) |
 | LaTeX notes, handouts, exams, slides (beamer or ltx-talk) | [playbooks/latex-to-tagged-pdf.md](playbooks/latex-to-tagged-pdf.md) |
 | A PDF with no source: repair its tags or re-typeset it | [playbooks/pdf-without-source.md](playbooks/pdf-without-source.md) |
 | Math, in any format | [playbooks/math.md](playbooks/math.md) |
@@ -49,6 +50,7 @@ playbooks, and say in the register that no repository tool checked it.
 
 | Area | Tools | README |
 | --- | --- | --- |
+| Setup | `check_setup.py` (what the materials need, what is missing, how to install it; changes nothing) | [tools/setup](tools/setup/README.md) |
 | PDF | `check_pdf.py` (Ally-style checks), `structdump.py` (tag tree and reading order), `fix_tags.py` (repair tags of a tagged PDF), `fidelity.py` (compare an original and a re-typeset) | [tools/pdf](tools/pdf/README.md) |
 | HTML | `audit.cjs` (axe-core plus extra checks, every state), `keyboard.cjs`, `print_pdf.cjs` (tagged PDF from a page), `release_gate.py` | [tools/html](tools/html/README.md) |
 | Notebooks | `check_notebooks.py`, `apply_alt.py` | [tools/notebooks](tools/notebooks/README.md) |
@@ -63,10 +65,12 @@ Templates: [templates/latex](templates/latex/README.md) (tagged notes and ltx-ta
 [templates/project](templates/project/) (the register and the files that point an instructor's
 folder here).
 
-Setup, only for the tools the job needs: Python 3.10+ (`pip install -r <lib>/tools/<area>/requirements.txt`),
-Node 18+ with `npm install` in `<lib>/tools/html`, TeX Live 2026 for LaTeX, Microsoft Word on
-Windows for Word export. Ask before installing software system-wide. Node is often missing; for
-how to install it, and the by-hand checks to use until it is there, see
+Setup, only for the tools the job needs: before the first baseline on a machine, or when a tool
+reports a missing program, follow [playbooks/setup.md](playbooks/setup.md). In short, run
+`python <lib>/tools/setup/check_setup.py FOLDER` from the materials folder; it lists what the
+materials need (Python 3.10+, pypdf, Node 18+ and the HTML packages, a browser, TeX Live 2025+,
+Word) and how to install what is missing. Ask before each install, and record what was declined.
+Until Node is there, the HTML pages get the by-hand checks in
 [tools/html/README.md](tools/html/README.md#install).
 
 ## Rules
