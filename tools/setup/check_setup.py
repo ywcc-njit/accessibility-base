@@ -5,7 +5,7 @@ Usage:
     python check_setup.py [FOLDER ...] [--need AREAS] [--json] [--path DIRS]
 
 It looks at the file types in each FOLDER (sub-folders included) and works out which areas of
-the library the materials need: pdf, latex, html, word, notebooks, captions, contrast, canvas.
+the library the materials need: pdf, latex, html, word, powerpoint, notebooks, captions, contrast, canvas.
 --need adds areas by name. With no FOLDER and no --need, it checks every area.
 
 For each program or package those areas need, it reports one of:
@@ -20,7 +20,7 @@ rights, and roughly how big it is. Items only some jobs need are marked optional
 What it checks
     Python 3.10+ (the interpreter running this script), pypdf, Node.js 18+, the HTML tools'
     npm packages (playwright, axe-core), Chrome or Edge (or Playwright's Chromium), TeX Live
-    2025+ (lualatex or pdflatex), Poppler (pdftoppm, pdftotext), Microsoft Word, nbconvert.
+    2025+ (lualatex or pdflatex), Poppler (pdftoppm, pdftotext), Microsoft Word, PowerPoint, nbconvert.
 
 What it cannot check
     Whether an install will succeed (administrator rights, a managed laptop, a proxy), whether
@@ -47,7 +47,7 @@ LIB = Path(__file__).resolve().parents[2]
 HTML_TOOLS = LIB / "tools" / "html"
 VENV = LIB / ".venv"
 
-AREAS = ["pdf", "latex", "html", "word", "notebooks", "captions", "contrast", "canvas"]
+AREAS = ["pdf", "latex", "html", "word", "powerpoint", "notebooks", "captions", "contrast", "canvas"]
 
 # area -> (required components, optional components)
 NEEDS = {
@@ -55,6 +55,7 @@ NEEDS = {
     "latex": (["python", "pypdf", "tex"], ["poppler"]),
     "html": (["python", "node", "html-packages", "browser"], []),
     "word": (["python", "pypdf", "word"], []),
+    "powerpoint": (["python", "pypdf"], ["poppler", "powerpoint"]),
     "notebooks": (["python", "node", "html-packages", "browser"], ["nbconvert"]),
     "captions": (["python"], []),
     "contrast": (["python"], []),
@@ -62,7 +63,7 @@ NEEDS = {
 }
 
 # install order: earlier items are needed by later ones
-ORDER = ["python", "pypdf", "node", "html-packages", "browser", "tex", "poppler", "word", "nbconvert"]
+ORDER = ["python", "pypdf", "node", "html-packages", "browser", "tex", "poppler", "word", "powerpoint", "nbconvert"]
 
 EXT_AREAS = {
     ".pdf": ["pdf"],
@@ -72,7 +73,7 @@ EXT_AREAS = {
     ".docx": ["word"], ".dotx": ["word"], ".doc": ["word"],
     ".ipynb": ["notebooks"],
     ".vtt": ["captions"], ".srt": ["captions"],
-    ".pptx": [], ".ppt": [],
+    ".pptx": ["powerpoint"], ".ppt": ["powerpoint"],
 }
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".ipynb_checkpoints"}
 MAX_FILES = 50000
@@ -451,6 +452,24 @@ def check_word(sysname):
                 install, admin="yes", size="several GB")
 
 
+def check_powerpoint(sysname):
+    name = "Microsoft PowerPoint (PDF export)"
+    if sysname == "windows":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, r"PowerPoint.Application\CurVer") as k:
+                return comp("powerpoint", name, "ok", "%s (registered for automation)" % winreg.QueryValueEx(k, "")[0])
+        except OSError:
+            pass
+    elif sysname == "macos" and Path("/Applications/Microsoft PowerPoint.app").is_dir():
+        return comp("powerpoint", name, "ok", "/Applications/Microsoft PowerPoint.app",
+                    "export_pdf.ps1 runs on Windows only; on a Mac, export from PowerPoint itself")
+    return comp("powerpoint", name, "missing", "",
+                "only for export_pdf.ps1 and PowerPoint's own checker; check_pptx.py and fix_pptx.py do not need it",
+                ["Microsoft 365 apps from the instructor's NJIT Microsoft 365 account (office.com, Install apps); "
+                 "this needs their sign-in, so it is not something the agent installs"], admin="yes", size="several GB")
+
+
 def check_nbconvert(sysname):
     name = "nbconvert 7+ (notebook export)"
     v = module_version("nbconvert") or venv_module_version(sysname, "nbconvert")
@@ -486,8 +505,8 @@ def scan(folders):
                 if ext in EXT_AREAS:
                     counts[ext] = counts.get(ext, 0) + 1
                     areas.update(EXT_AREAS[ext])
-    if counts.get(".pptx") or counts.get(".ppt"):
-        notes.append("PowerPoint files: no tool here checks them; use Office's Check Accessibility (see AGENTS.md)")
+    if counts.get(".ppt"):
+        notes.append(".ppt files: convert to .pptx in PowerPoint first; check_pptx.py reads only .pptx")
     if counts.get(".doc"):
         notes.append(".doc files: convert to .docx in Word first; check_docx.py reads only .docx")
     return counts, areas, notes
@@ -516,6 +535,7 @@ def run_checks(ids, sysname, finder):
         "tex": lambda: check_tex(sysname, finder),
         "poppler": lambda: check_poppler(sysname, finder),
         "word": lambda: check_word(sysname),
+        "powerpoint": lambda: check_powerpoint(sysname),
         "nbconvert": lambda: check_nbconvert(sysname),
     }
     out = []

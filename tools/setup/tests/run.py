@@ -103,7 +103,7 @@ def main():
         captions = folder(tmp, "captions-only", ["rec/lecture.vtt"])
         html = folder(tmp, "html-page", ["web/page.html", "web/style.css"])
         tex = folder(tmp, "tex-notes", ["notes/week1.tex"])
-        mixed = folder(tmp, "mixed", ["a.pptx", "old.doc", "node_modules/x/readme.html", ".git/index.html"])
+        mixed = folder(tmp, "mixed", ["a.pptx", "b.ppt", "old.doc", "node_modules/x/readme.html", ".git/index.html"])
 
         # 1 help
         r = run(["--help"], tmp)
@@ -177,13 +177,14 @@ def main():
         r = run([str(mixed), "--json", "--path", str(empty)], tmp)
         j = as_json(r)
         notes = " ".join(j["notes"]) if j else ""
-        case("PowerPoint and .doc get notes", "PowerPoint" in notes and ".doc" in notes, notes)
+        case("old .ppt and .doc get notes", ".ppt files" in notes and ".doc files" in notes, notes)
+        case(".pptx needs the powerpoint area", j and "powerpoint" in j["areas"], j and j["areas"])
         case("files under node_modules and .git are skipped", j and "html" not in j["areas"], j and j["areas"])
 
         # 9 --need
         r = run(["--need", "all", "--json", "--path", str(empty)], tmp, no_packages)
         j = as_json(r)
-        case("--need all checks every area", j and len(j["areas"]) == 8, j and j["areas"])
+        case("--need all checks every area", j and len(j["areas"]) == 9, j and j["areas"])
         r = run(["--json", "--path", str(empty)], tmp, no_packages)
         j2 = as_json(r)
         case("no folder and no --need means every area", j2 and j2["areas"] == (j or {}).get("areas"), j2 and j2["areas"])

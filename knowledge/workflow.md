@@ -50,6 +50,7 @@ is recorded as not run, never replaced by a by-hand result written as if it were
 | PDF | `python <lib>/tools/pdf/check_pdf.py FILE.pdf --json` |
 | HTML notes, slides | `node <lib>/tools/html/audit.cjs PAGE.html` and `node <lib>/tools/html/keyboard.cjs DECK.html` |
 | Word | `python <lib>/tools/word/check_docx.py FILE.docx --json` |
+| PowerPoint | `python <lib>/tools/powerpoint/check_pptx.py FILE.pptx --json` |
 | Notebooks | `python <lib>/tools/notebooks/check_notebooks.py FILE.ipynb --json` |
 | Colours | `python <lib>/tools/contrast/contrast.py scan FILE` (CSS, HTML, SVG, `.sty`) |
 | Captions | `python <lib>/tools/captions/check_captions.py FILE.vtt --json` |

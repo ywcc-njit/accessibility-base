@@ -5,7 +5,7 @@ missing. Playbook: [setup](../../playbooks/setup.md).
 
 | Tool | What it does | Command | Needs |
 | --- | --- | --- | --- |
-| `check_setup.py` | Looks at the file types in the materials folder, works out the areas they need (pdf, latex, html, word, notebooks, captions, contrast, canvas), and checks each program or package those areas use: Python 3.10+, pypdf, Node.js 18+, the HTML tools' npm packages, Chrome or Edge, TeX Live 2025+, Poppler, Microsoft Word, nbconvert. For anything missing it gives the install command for this platform, whether it needs administrator rights, the rough size, and the order to install in. | `python tools/setup/check_setup.py FOLDER [--need AREAS] [--json] [--path DIRS]` | Python 3.10+, standard library |
+| `check_setup.py` | Looks at the file types in the materials folder, works out the areas they need (pdf, latex, html, word, powerpoint, notebooks, captions, contrast, canvas), and checks each program or package those areas use: Python 3.10+, pypdf, Node.js 18+, the HTML tools' npm packages, Chrome or Edge, TeX Live 2025+, Poppler, Microsoft Word, PowerPoint, nbconvert. For anything missing it gives the install command for this platform, whether it needs administrator rights, the rough size, and the order to install in. | `python tools/setup/check_setup.py FOLDER [--need AREAS] [--json] [--path DIRS]` | Python 3.10+, standard library |
 
 It changes nothing, installs nothing and uses no network. Installing is the agent's job, with the
 instructor's yes for each item ([playbooks/setup.md](../../playbooks/setup.md)).
@@ -25,7 +25,7 @@ Exit codes: 0 everything required is ok (optional and untested items do not coun
 required is missing, outdated or off the PATH, 2 usage or input error.
 
 - **Areas.** With a folder, only the areas its files need: `.tex` means latex, `.html` means html
-  and contrast, `.docx` means word, `.ipynb` means notebooks (whose HTML exports need the html
+  and contrast, `.docx` means word, `.pptx` means powerpoint, `.ipynb` means notebooks (whose HTML exports need the html
   tools), `.vtt`/`.srt` means captions. `--need canvas,pdf` adds areas; `--need all` checks
   everything (useful to set up one machine that does the work for several courses). No folder and
   no `--need` also means everything.

@@ -91,7 +91,7 @@ no more.
 | HTML notes and slides | `<img alt="...">`; inline SVG `role="img"` with `<title>`/`<desc>`; `<figure>` + `<figcaption>` | `alt=""` (+ `role="presentation"`) | [html-notes-and-slides.md](html-notes-and-slides.md) |
 | Jupyter notebooks | `![alt text](file.png)` in Markdown; plot outputs need a description cell | | [jupyter-notebooks.md](jupyter-notebooks.md) |
 | Word | right-click > View Alt Text | "Mark as decorative" | [word-documents.md](word-documents.md) |
-| PowerPoint | right-click > View Alt Text, the same as Word | "Mark as decorative" | Save as PDF with Options > "Document structure tags for accessibility"; check with `check_pdf.py` |
+| PowerPoint | right-click > View Alt Text, the same as Word | "Mark as decorative" | many at once with `fix_pptx.py`; [powerpoint.md](powerpoint.md) |
 | PDF without source | `/Alt` on each Figure: `python tools/pdf/fix_tags.py IN.pdf --export-alts alts.json`, fill in `new_alt`, then `python tools/pdf/fix_tags.py IN.pdf --alts alts.json --go` | Artifact | [pdf-without-source.md](pdf-without-source.md) |
 | Canvas page (editor) | Image options > Alt text | Image options > "Decorative image" | `check_pages.py`; [canvas-publishing.md](canvas-publishing.md) |
 | Canvas math | the editor's equation tool makes an image with the TeX as alt | | [math.md](math.md) |

@@ -6,7 +6,7 @@ course's files. It gives the agent what it needs:
 
 - the standard;
 - a workflow;
-- a playbook for each kind of material: LaTeX, PDF, HTML, Word, syllabi, notebooks, math,
+- a playbook for each kind of material: LaTeX, PDF, HTML, Word, PowerPoint, syllabi, notebooks, math,
   images, colour, captions, Canvas;
 - checking tools and templates.
 
@@ -77,7 +77,7 @@ appear as commands for each kind of material.
 | [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md) | The agent's instructions: rules, reading order, index |
 | [`knowledge/`](knowledge/) | The standard, how Ally scores, the workflow, the limits of automated checks, lessons learned |
 | [`playbooks/`](playbooks/) | One step-by-step playbook per kind of material |
-| [`tools/`](tools/) | Checkers and fixers: PDF, HTML, Word, notebooks, contrast, captions, Canvas |
+| [`tools/`](tools/) | Checkers and fixers: PDF, HTML, Word, PowerPoint, notebooks, contrast, captions, Canvas |
 | [`templates/`](templates/) | Accessible LaTeX notes and slides, HTML pages, NJIT's syllabus template, the files for your own folder |
 | [`design/`](design/) | Designs for things not built yet: the [intake service](design/intake-service.md) |
 

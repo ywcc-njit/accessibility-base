@@ -36,15 +36,12 @@ options.
 | HTML notes, HTML slide decks, interactive pages | [playbooks/html-notes-and-slides.md](playbooks/html-notes-and-slides.md) |
 | Jupyter notebooks and their HTML exports | [playbooks/jupyter-notebooks.md](playbooks/jupyter-notebooks.md) |
 | Word documents | [playbooks/word-documents.md](playbooks/word-documents.md) |
+| PowerPoint slides | [playbooks/powerpoint.md](playbooks/powerpoint.md) |
 | The syllabus (NJIT's standard and 25-item checklist) | [playbooks/syllabus.md](playbooks/syllabus.md) |
 | Images, figures, alt text | [playbooks/images-and-alt-text.md](playbooks/images-and-alt-text.md) |
 | Colour and contrast | [playbooks/color-and-contrast.md](playbooks/color-and-contrast.md) |
 | Videos, captions, transcripts | [playbooks/video-captions.md](playbooks/video-captions.md) |
 | Uploading to Canvas, Canvas pages, Ally, the Canvas checker | [playbooks/canvas-publishing.md](playbooks/canvas-publishing.md) |
-
-PowerPoint has no playbook yet. Use Office's own Check Accessibility and the
-[images](playbooks/images-and-alt-text.md) and [contrast](playbooks/color-and-contrast.md)
-playbooks, and say in the register that no repository tool checked it.
 
 ## Tools
 
@@ -55,6 +52,7 @@ playbooks, and say in the register that no repository tool checked it.
 | HTML | `audit.cjs` (axe-core plus extra checks, every state), `keyboard.cjs`, `print_pdf.cjs` (tagged PDF from a page), `release_gate.py` | [tools/html](tools/html/README.md) |
 | Notebooks | `check_notebooks.py`, `apply_alt.py` | [tools/notebooks](tools/notebooks/README.md) |
 | Word | `check_docx.py`, `export_pdf.ps1` (Word to tagged PDF, with a timeout) | [tools/word](tools/word/README.md) |
+| PowerPoint | `check_pptx.py`, `fix_pptx.py` (titles, alt text, order, header rows from a plan; dry run unless `--go`), `export_pdf.ps1` (to tagged PDF) | [tools/powerpoint](tools/powerpoint/README.md) |
 | Contrast | `contrast.py ratio / palette / scan` | [tools/contrast](tools/contrast/README.md) |
 | Captions | `check_captions.py` (VTT/SRT quality, transcript export) | [tools/captions](tools/captions/README.md) |
 | Canvas | `check_pages.py` (read-only), `replace_file.py` (replace in place; dry run unless `--go`) | [tools/canvas](tools/canvas/README.md) |

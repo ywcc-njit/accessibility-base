@@ -97,6 +97,16 @@ own behaviour is in [ally.md](ally.md).
   the Word instance you started (`tools/word/export_pdf.ps1`).
 - **Word exports page headers as artifacts.** A logo or table in the header is not in the tag tree.
 
+## PowerPoint
+
+- **Reading order is stacking order,** back to front. A title typed after the picture is read after it.
+- **Only a title placeholder counts as a title.** A large text box gives neither a slide title nor a
+  heading in the PDF.
+- **Built-in themes can fail contrast.** Facet's title green is 2.11:1 on white. Fix the theme colour,
+  not each slide.
+- **PowerPoint runs as one program.** A script that starts it while someone is using it shares their
+  window, so `export_pdf.ps1` refuses to run then.
+
 ## Images and contrast
 
 - **Placeholder alt text passes presence checks.** Watch for nbconvert's `png`, "Lecture

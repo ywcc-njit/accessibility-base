@@ -106,8 +106,8 @@ Anything else still needs a yes. The agent itself never uploads or sends.
 
 | Handling | Files |
 | --- | --- |
-| Fixed | `.docx`, `.tex` with its figures, `.html`, `.ipynb`, `.vtt` and `.srt`, tagged `.pdf` |
-| Reported only, at first | untagged or scanned `.pdf`, `.pptx` (the library has no PowerPoint checker yet) |
+| Fixed | `.docx`, `.pptx`, `.tex` with its figures, `.html`, `.ipynb`, `.vtt` and `.srt`, tagged `.pdf` |
+| Reported only, at first | untagged or scanned `.pdf` |
 | Skipped | video, audio, archives, programs, old `.doc` and `.ppt`, anything that looks like student records |
 
 Starting limits per job, to adjust after the pilot: 50 files, 200 MB, one job per person at a
@@ -163,7 +163,8 @@ fewest admins possible.
 ## Where it runs
 
 One Windows machine with WSL, as the tools need both sides: the runner and the agent in WSL, and
-Microsoft Word on Windows for `tools/word/export_pdf.ps1`. The runner calls Word, not the agent.
+Microsoft Word and PowerPoint on Windows for the two `export_pdf.ps1` scripts. The runner calls
+them, not the agent. PowerPoint must be closed when it does.
 The machine must be on and signed in when jobs run.
 
 Windows Task Scheduler starts the runner every 30 minutes. A run with nothing new ends in seconds
