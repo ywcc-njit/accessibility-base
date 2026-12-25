@@ -14,6 +14,7 @@ knowledge/           the standard, how Ally scores, the workflow, lessons, limit
 playbooks/           one playbook per kind of material
 tools/<area>/        reusable checkers and fixers, one folder per area, each with README.md and tests/
 templates/<area>/    starting points: LaTeX preambles, HTML pages, Word templates
+design/              plans for things not built yet; agents working on materials skip these
 .claude/skills/      thin Claude Code skills that point at the playbooks
 ```
 

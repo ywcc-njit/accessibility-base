@@ -79,6 +79,7 @@ appear as commands for each kind of material.
 | [`playbooks/`](playbooks/) | One step-by-step playbook per kind of material |
 | [`tools/`](tools/) | Checkers and fixers: PDF, HTML, Word, notebooks, contrast, captions, Canvas |
 | [`templates/`](templates/) | Accessible LaTeX notes and slides, HTML pages, NJIT's syllabus template, the files for your own folder |
+| [`design/`](design/) | Designs for things not built yet: the [intake service](design/intake-service.md) |
 
 ## What to expect, honestly
 
