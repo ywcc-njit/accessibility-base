@@ -1,0 +1,9 @@
+Subject: On hold: your folder "$folder" [$code]
+
+We received the folder "$folder", but it is waiting for a person to look at it.
+
+$reason
+
+You do not need to do anything. To go faster, you can share a smaller folder instead.
+
+Job $code

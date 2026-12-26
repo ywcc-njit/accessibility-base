@@ -1,0 +1,17 @@
+Subject: Received: your folder "$folder" [$code]
+
+We received the folder "$folder" that you shared. Nothing more is needed from you now.
+
+Files we will check ($checked_count):
+$checked
+
+Left out ($skipped_count):
+$skipped
+
+By sharing the folder you asked us to do exactly two things: add one new subfolder with the
+results, and e-mail you about this job. We do not change, move or delete your files.
+
+Please do not share student records, grades or student work. If this folder holds any, stop
+sharing it now and tell us by replying to this message.
+
+Job $code

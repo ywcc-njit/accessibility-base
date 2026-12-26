@@ -1,0 +1,9 @@
+Subject: Intake job $code is $state
+
+Job $code is $state.
+
+Reason: $reason
+Requester: $requester
+
+On the service's machine, `runner.py status` lists the jobs. `runner.py release $code` lets a held
+job go on, and `runner.py close $code` ends it.

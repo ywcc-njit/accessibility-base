@@ -14,7 +14,8 @@ knowledge/           the standard, how Ally scores, the workflow, lessons, limit
 playbooks/           one playbook per kind of material
 tools/<area>/        reusable checkers and fixers, one folder per area, each with README.md and tests/
 templates/<area>/    starting points: LaTeX preambles, HTML pages, Word templates
-design/              plans for things not built yet; agents working on materials skip these
+service/             the intake service (in development); agents working on materials skip this
+design/              plans for things not finished yet; agents working on materials skip these
 .claude/skills/      thin Claude Code skills that point at the playbooks
 ```
 
@@ -64,7 +65,8 @@ tools: <repo paths of the tools and templates it uses>
 - **Writes are opt-in.** Anything that changes a file in place, uploads, or edits Canvas is a dry
   run unless `--go` (or `--write`) is given. Canvas tools read the host from `--host` or
   `CANVAS_HOST` and the token from `CANVAS_TOKEN` or `--token-file`; they never print it.
-- **No network** except tools whose purpose is a web service (Canvas, Panopto).
+- **No network** except tools whose purpose is a web service (Canvas, Panopto), and `service/` (Gmail,
+  Drive).
 - **Tests:** `tools/<area>/tests/run.py` builds tiny synthetic inputs (or uses ones under 200 KB
   in `tests/samples/`), runs the tools, and prints PASS/FAIL per case with exit code 0 only if
   all pass. Run it with plain Python; no test framework needed.

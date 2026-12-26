@@ -1,0 +1,14 @@
+Subject: Ready: your folder "$folder" [$code]
+
+The results for "$folder" are in a new subfolder, "$results":
+$link
+
+This was a check. None of your files was changed.
+$summary
+
+Start with Report.docx. Everything in the subfolder is a draft for you to look over. Automatic
+checks see only part of what makes a document accessible; the report says what was not checked.
+
+You can stop sharing the folder now.
+
+Job $code

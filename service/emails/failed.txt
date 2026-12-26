@@ -1,0 +1,9 @@
+Subject: Could not finish: your folder "$folder" [$code]
+
+We could not finish the job for "$folder".
+
+$reason
+
+None of your files was changed.
+
+Job $code

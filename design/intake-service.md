@@ -1,7 +1,9 @@
 # Intake service: design
 
-Status: **design, nothing built** (2026-12-25). Items marked *test* are assumptions to check in
-milestone 0, before anything is built on them.
+Status (2026-12-26): **milestone 1 is built and tested against a stand-in for Gmail and Drive, not
+yet against Google. Milestone 0's check script is written, not yet run.** Code and operation:
+[service/README.md](../service/README.md). Items marked *test* are assumptions that
+`service/check_google.py` checks.
 
 ## Goal
 
@@ -188,10 +190,15 @@ The code is general, so it can live in this repository. Addresses, tokens and jo
 service/
   README.md           setup and operation
   runner.py           the steps above, one command each, plus `run`
-  google_client.py    Gmail and Drive calls
+  check_google.py     milestone 0: tests the assumptions about Google
+  google_client.py    Gmail and Drive calls, sign-in
   jobs.py             SQLite state and the lock
-  prompts/job.md      the agent's instructions for one unattended job
-  emails/             received, ready, failed
+  files.py            kinds of files, safe names, screening for student records
+  checks.py           runs the checkers in tools/
+  report.py           Report.docx, the register, the checkers' output
+  config.py           settings, refused inside a repository
+  prompts/job.md      (milestone 2) the agent's instructions for one unattended job
+  emails/             received, ready, failed, held, admin
   config.example.toml addresses, limits, paths
   tests/run.py        fake Gmail and Drive; no network
 ```
@@ -209,6 +216,18 @@ As in the rest of the library, every step that sends or uploads is a dry run wit
 | 4 | Replies and second rounds, then opening to all faculty | The decisions below are settled |
 
 Milestone 1 is useful alone: it uses no model, so it costs nothing to run.
+
+### Settled while building milestone 1
+
+- **Never twice.** An e-mail is made as a draft, the draft's id is saved, and then it is sent. A
+  draft that is gone was sent. Drive ids for the subfolder and its files are reserved and saved
+  before the first upload, so a repeat cannot make a copy.
+- **A link is not a share.** The folder's sharing list must name the group or the account. A link
+  that somebody posts to the group is held for an admin.
+- **Shared again.** The same folder starts a new job only when its files changed.
+- **Shared as Viewer.** The person who shared it is told to share it again as Editor.
+- **For milestone 2:** `audit.cjs --offline` blocks a page's ordinary requests to other hosts, but
+  not WebSockets. Close that at the network level before an agent works on HTML from others.
 
 ## Decisions still open
 

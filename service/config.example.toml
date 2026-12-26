@@ -1,0 +1,28 @@
+# Copy this file out of the repository (for example to C:\Users\you\a11y-intake\config.toml) and
+# edit the copy. The tools refuse a config, client file, token or data folder inside a repository.
+# Every address below is invented.
+
+[google]
+account = "a11y-service@example.edu"      # the mailbox that signs in and does the work
+group = "a11y-intake@example.edu"         # the address people share folders with
+allowed_domain = "example.edu"            # requesters must have an address here
+client_file = "client.json"               # the "Desktop app" OAuth client; relative to this file
+token_file = "token.json"                 # written by `runner.py sign-in`
+
+[mail]
+send_as = "account"                       # "group" once Gmail's "Send mail as" has the group's
+                                          # address; "account" sends from the account with
+                                          # Reply-To set to the group
+days = 14                                 # how far back to look for new mail
+
+[admins]
+emails = ["admin@example.edu"]            # told when a job is held or fails
+
+[limits]
+files = 50
+megabytes = 200
+attempts = 5                              # runs that may hit trouble before a job fails
+
+[paths]
+data_dir = "data"                         # job state and downloaded materials; relative to this file
+retention_days = 30                       # `runner.py clean` deletes job folders this old
