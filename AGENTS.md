@@ -51,7 +51,7 @@ options.
 | PDF | `check_pdf.py` (Ally-style checks), `structdump.py` (tag tree and reading order), `fix_tags.py` (repair tags of a tagged PDF), `fidelity.py` (compare an original and a re-typeset) | [tools/pdf](tools/pdf/README.md) |
 | HTML | `audit.cjs` (axe-core plus extra checks, every state), `keyboard.cjs`, `print_pdf.cjs` (tagged PDF from a page), `release_gate.py` | [tools/html](tools/html/README.md) |
 | Notebooks | `check_notebooks.py`, `apply_alt.py` | [tools/notebooks](tools/notebooks/README.md) |
-| Word | `check_docx.py`, `export_pdf.ps1` (Word to tagged PDF, with a timeout) | [tools/word](tools/word/README.md) |
+| Word | `check_docx.py`, `fix_docx.py` (title, language, headings, alt text, header rows, typed lists, text colour from a plan; dry run unless `--go`), `export_pdf.ps1` (Word to tagged PDF, with a timeout) | [tools/word](tools/word/README.md) |
 | PowerPoint | `check_pptx.py`, `fix_pptx.py` (titles, alt text, order, header rows from a plan; dry run unless `--go`), `export_pdf.ps1` (to tagged PDF) | [tools/powerpoint](tools/powerpoint/README.md) |
 | Contrast | `contrast.py ratio / palette / scan` | [tools/contrast](tools/contrast/README.md) |
 | Captions | `check_captions.py` (VTT/SRT quality, transcript export) | [tools/captions](tools/captions/README.md) |
@@ -62,6 +62,9 @@ Templates: [templates/latex](templates/latex/README.md) (tagged notes and ltx-ta
 [templates/word](templates/word/README.md) (NJIT's accessible syllabus template), and
 [templates/project](templates/project/) (the register and the files that point an instructor's
 folder here).
+
+When the owner of the intake service says "process the waiting jobs", follow
+[service/CORRECTIONS.md](service/CORRECTIONS.md); nothing else in this list applies to that.
 
 Setup, only for the tools the job needs: before the first baseline on a machine, or when a tool
 reports a missing program, follow [playbooks/setup.md](playbooks/setup.md). In short, run

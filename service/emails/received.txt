@@ -1,6 +1,6 @@
 Subject: Received: your folder "$folder" [$code]
 
-We received the folder "$folder" that you shared. Nothing more is needed from you now.
+We received the folder "$folder" that you shared. Nothing more is needed from you now.$next
 
 Files we will check ($checked_count):
 $checked

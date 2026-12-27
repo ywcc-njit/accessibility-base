@@ -18,6 +18,11 @@ days = 14                                 # how far back to look for new mail
 [admins]
 emails = ["admin@example.edu"]            # told when a job is held or fails
 
+[corrections]
+mode = "off"                              # "session": files that need work wait until a person starts a
+                                          # Claude Code session that proposes corrections, and approves
+                                          # them (see CORRECTIONS.md). "off": the report only
+
 [limits]
 files = 50
 megabytes = 200

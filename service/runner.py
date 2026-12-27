@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""The intake service's runner: finds shared folders, checks the files, returns a report.
+"""The intake service's runner: finds shared folders, checks the files, returns a report and corrected copies.
 
 Usage:
     python runner.py sign-in                 sign in once, in the browser
     python runner.py run [--go]              everything below, for every job
     python runner.py find | prepare | work | deliver [--go]     one step
     python runner.py status [--json]         the jobs, without names of files
+    python runner.py waiting                 the jobs that wait for corrections or for a yes
+    python runner.py apply CODE              turn the proposed corrections into corrected copies
+    python runner.py approve CODE            a person looked them over: the next run delivers them
+    python runner.py report-only CODE        deliver the report without corrected copies
     python runner.py release CODE            let a held job go on
     python runner.py close CODE              end a job without another e-mail
     python runner.py clean [--go]            delete old job folders on this machine
@@ -15,13 +19,18 @@ All take --config FILE (default: INTAKE_CONFIG). Steps:
     prepare   ask Drive who shared the folder, list it, apply the limits, download, screen for
               student records, send "Received"
     work      run this library's checkers, confirm the downloads are unchanged, write the report
-    deliver   add a dated subfolder with the report, send "Ready"
+    deliver   add a dated subfolder with the report and the corrected copies, send "Ready"
+
+With corrections.mode = "session", a job with Word or PowerPoint files that need work stops after
+`work` and waits. CORRECTIONS.md says how a session proposes corrections. waiting, apply, approve
+and report-only work on this machine only; they send and upload nothing.
 
 Without --go nothing is sent, uploaded or recorded: the run reads mail and Drive, works on a copy
 of the job state, downloads into data/dry-run and prints the e-mails and uploads it would make.
 
 It never replaces, moves or deletes anything in Drive. The recipient of an e-mail comes from
-Drive, never from a message. There is no agent here: files are checked, not fixed.
+Drive, never from a message. No model is called here, and nobody's proposal is delivered without
+`approve`.
 
 Exit codes: 0 done, 1 a job is held or failed or hit trouble in this run, 2 usage, settings or
 sign-in error, 3 another run is in progress.
@@ -44,6 +53,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import checks  # noqa: E402
 import config  # noqa: E402
+import corrections  # noqa: E402
 import files as F  # noqa: E402
 import report  # noqa: E402
 from google_client import FOLDER, Google, GoogleError, SignInError, sign_in  # noqa: E402
@@ -208,7 +218,9 @@ class Runner:
         out = ["%s: %s" % (f["path"], f["reason"]) for f in files if f["handling"] == "skip"]
         self.send(job, "received", job["requester"], "received", {
             "folder": one_line(job["folder_name"]), "code": job["code"], "checked_count": len(ours),
-            "checked": bullet_list(ours), "skipped_count": len(out), "skipped": bullet_list(out)})
+            "checked": bullet_list(ours), "skipped_count": len(out), "skipped": bullet_list(out),
+            "next": "\nWe will also try to prepare corrected copies of the Word and PowerPoint files that need\nwork. A person looks "
+                    "them over first, so this can take a few days." if self.cfg.corrections == "session" else ""})
         return self.move(job, "received", "%d to check, %d left out" % (len(ours), len(out)))
 
     def inspect_and_download(self, job):
@@ -252,13 +264,25 @@ class Runner:
         job = self.jobs.update(job["id"], fingerprint=fingerprint)
         if not may_write:
             raise Stop("failed", "viewer")
-        self.choose(listing)
-        wanted = [f for f in listing if f["handling"] != "skip"]
-        over = (not complete or len(wanted) > self.cfg.max_files
-                or sum(int(f.get("size") or 0) for f in wanted) > self.cfg.max_bytes)
-        if over and not (job["over_limit_ok"] and complete):
-            raise Stop("held", "too-large")
-        self.download(job, wanted, job["over_limit_ok"])
+        for f in listing:
+            f["handling"], f["reason"], _ = F.classify(f["name"], f["mimeType"], f["parents"])
+
+        def limits(files):
+            over = (not complete or len(files) > self.cfg.max_files
+                    or sum(int(f.get("size") or 0) for f in files) > self.cfg.max_bytes)
+            if over and not (job["over_limit_ok"] and complete):
+                raise Stop("held", "too-large")
+        place = self.folder(job) / "in"
+        if place.exists():
+            shutil.rmtree(place)                        # a download that an earlier run left unfinished
+        place.mkdir()
+        left = (10 if job["over_limit_ok"] else 1) * self.cfg.max_bytes
+        # Archives first: what they hold counts towards the limits, and may use the pictures beside them.
+        limits([f for f in listing if f["handling"] == "unpack"])
+        listing, left = self.unpack_archives(job, place, listing, left)
+        self.drop_lone_companions(place, listing)
+        limits([f for f in listing if f["handling"] in ("check", "companion")])
+        self.download(place, [f for f in listing if f["handling"] in ("check", "companion") and not f.get("archive")], left)
         if not any(f["handling"] == "check" for f in listing):
             raise Stop("failed", "nothing")
         self.jobs.set_files(job["id"], listing)
@@ -295,46 +319,79 @@ class Runner:
         return out, True
 
     @staticmethod
-    def choose(listing):
-        kinds = set()
-        for f in listing:
-            f["handling"], f["reason"], ext = F.classify(f["name"], f["mimeType"], f["parents"])
-            if f["handling"] == "check":
-                kinds.add(ext)
+    def drop_lone_companions(place, listing):
+        kinds = {Path(f["path"]).suffix.lower() for f in listing if f["handling"] == "check"}
         if not kinds & F.USES_COMPANIONS:
             for f in listing:
                 if f["handling"] == "companion":
                     f["handling"], f["reason"] = "skip", "this type of file is not handled on its own"
+                    if f.get("archive"):
+                        (place / f["local"]).unlink()
 
-    def download(self, job, wanted, no_limit):
-        place = self.folder(job) / "in"
-        if place.exists():
-            shutil.rmtree(place)                        # a download that an earlier run left unfinished
-        place.mkdir()
-        left = 10 * self.cfg.max_bytes if no_limit else self.cfg.max_bytes
+    def fetch(self, f, target, left):
+        """Downloads one file. False when it cannot be had; the reason is then in `f`."""
+        export = F.EXPORTS.get(f["mimeType"], (None,))[0]
+        try:
+            f["size"], f["sha256"], md5 = self.g.download(f["id"], target, left, export)
+        except GoogleError as e:
+            target.unlink(missing_ok=True)
+            if e.transient:
+                raise
+            if e.reason == "tooLarge":
+                raise Stop("held", "too-large") from None
+            f["handling"] = "skip"
+            f["reason"] = ("too large for Google to export; share it as a Word or PowerPoint file" if export
+                           else "could not be downloaded (its owner may have turned downloads off)")
+            return False
+        if f.get("md5Checksum") and md5 != f["md5Checksum"]:
+            raise GoogleError("download", 0, "the file changed while it was read", transient=True)
+        return True
+
+    @staticmethod
+    def screen(f, target):
+        reason = checks.screen(target)
+        if reason:
+            target.unlink()
+            f["handling"], f["reason"] = "skip", reason
+
+    def download(self, place, wanted, left):
         for f in wanted:
             target = place / f["local"]
             target.parent.mkdir(parents=True, exist_ok=True)
-            export = F.EXPORTS.get(f["mimeType"], (None,))[0]
-            try:
-                f["size"], f["sha256"], md5 = self.g.download(f["id"], target, left, export)
-            except GoogleError as e:
-                target.unlink(missing_ok=True)
-                if e.transient:
-                    raise
-                if e.reason == "tooLarge":
-                    raise Stop("held", "too-large") from None
-                f["handling"] = "skip"
-                f["reason"] = ("too large for Google to export; share it as a Word or PowerPoint file" if export
-                               else "could not be downloaded (its owner may have turned downloads off)")
+            if self.fetch(f, target, left):
+                left -= f["size"]
+                self.screen(f, target)
+
+    def unpack_archives(self, job, place, listing, left):
+        """The listing with the files of each zip after it, and the bytes left. The zip itself is deleted."""
+        out, archive = [], self.folder(job) / "archive.zip"
+        for n, f in enumerate(listing):
+            out.append(f)
+            if f["handling"] != "unpack":
                 continue
-            if f.get("md5Checksum") and md5 != f["md5Checksum"]:
-                raise GoogleError("download", 0, "the file changed while it was read", transient=True)
-            left -= f["size"]
-            reason = checks.screen(target)
-            if reason:
-                target.unlink()
-                f["handling"], f["reason"] = "skip", reason
+            top = "-zip%d/" % n                         # safe_name never gives a name that starts with "-"
+            try:
+                if not self.fetch(f, archive, left):
+                    continue
+                answer = checks.unpack(archive, place / top, left, f["path"])
+            finally:
+                archive.unlink(missing_ok=True)         # it may hold files that the screening refuses
+            if answer.get("error") == "tooLarge":
+                raise Stop("held", "too-large")
+            if "error" in answer:
+                f["handling"], f["reason"] = "skip", answer["error"]
+                continue
+            f["handling"], f["reason"] = "unpacked", "its files are listed on their own"
+            for k, inner in enumerate(answer["files"]):
+                inner.update(id="%s#%d" % (f["id"], k), archive=True)
+                if inner["handling"] != "skip":
+                    inner["local"] = top + inner["local"]
+                    target = place / inner["local"]
+                    inner["sha256"] = file_hash(target)
+                    left -= inner["size"]
+                    self.screen(inner, target)
+                out.append(inner)
+        return out, left
 
     # ------------------------------------------------------------------ work
     def work(self, job):
@@ -346,24 +403,110 @@ class Runner:
         for f in files:
             if f["handling"] == "check" and not f["result"]:
                 self.jobs.set_result(job["id"], f["drive_id"], checks.check(place / f["local"]))
+        files = self.results(job)
+        if out.exists():
+            shutil.rmtree(out)
+        if self.cfg.corrections == "session":
+            rows = self.ask(job, files)
+            if rows:
+                for n, admin in enumerate(self.cfg.admins):
+                    self.send(job, "waiting%d" % n, admin, "waiting", {"code": job["code"], "count": report.count(len(rows), "file")})
+                return self.move(job, "waiting", "%s to correct" % report.count(len(rows), "file"))
+        return self.finish(job, files, "validated")
+
+    def results(self, job):
         files = self.jobs.files(job["id"])
         for f in files:
             f["result"] = json.loads(f["result"]) if f["result"] else None
+        return files
+
+    def finish(self, job, files, state):
+        """Writes the report for what is in `out`, checks everything and moves the job on."""
+        here, fixes = self.folder(job), self.jobs.fixes(job["id"])
+        s = report.write(here / "out", job, files, self.today, {x["drive_id"]: x for x in fixes})
+        self.validate(here / "in", here / "out", files, fixes)
+        return self.move(self.jobs.update(job["id"], outcome=json.dumps(s)), state,
+                         "%(issues)d with problems, %(pass)d without, %(not_checked)d not checked, %(corrected)d corrected" % s)
+
+    # ------------------------------------------------------------------ corrections
+    def ask(self, job, files):
+        """One folder with a request for each file that can be corrected."""
+        here = self.folder(job)
+        if (here / "fix").exists():
+            shutil.rmtree(here / "fix")
+        rows = []
+        for f in files:
+            if corrections.wanted(f):
+                n = "%02d" % (len(rows) + 1)
+                if "error" in corrections.run("--ask", here / "in" / f["local"], here / "fix" / n):
+                    shutil.rmtree(here / "fix" / n, ignore_errors=True)
+                else:
+                    rows.append({"drive_id": f["drive_id"], "n": n})
+        self.jobs.set_fixes(job["id"], rows)
+        return rows
+
+    def apply(self, job):
+        """Makes the corrected copies from the answers. True when all of them could be used."""
+        here, files = self.folder(job), self.results(job)
+        by_id, out = {f["drive_id"]: f for f in files}, here / "out"
         if out.exists():
             shutil.rmtree(out)
-        s = report.write(out, job, files, self.today)
-        self.validate(place, out, files)
-        return self.move(self.jobs.update(job["id"], outcome=json.dumps(s)), "validated",
-                         "%(issues)d with problems, %(pass)d without, %(not_checked)d not checked" % s)
+        rows, used, errors = [], set(), []
+        for row in self.jobs.fixes(job["id"]):
+            f, local = by_id[row["drive_id"]], "%s/%s" % (report.CORRECTED, by_id[row["drive_id"]]["local"])
+            r = corrections.run("--apply", here / "in" / f["local"], here / "fix" / row["n"], out / local)
+            row = {"drive_id": row["drive_id"], "n": row["n"], "data": r}
+            if r.get("written"):
+                r["after"] = checks.check(out / local)
+                fails = lambda x: {i["rule"] for i in x["issues"] if i["level"] == "FAIL"}  # noqa: E731
+                new = fails(r["after"]) - fails(f["result"])
+                if r["after"]["status"] == "not checked" or new:
+                    r["error"] = "the copy has a new problem: %s" % (", ".join(sorted(new)) or r["after"]["note"])
+                stem, dot, ext = f["path"].rpartition(".")
+                path, k = f["path"], 2
+                while path.lower() in used:             # Drive allows two files with one name
+                    path, k = "%s (%d)%s%s" % (stem, k, dot, ext), k + 1
+                used.add(path.lower())
+                row.update(local=local, upload="%s/%s" % (report.CORRECTED, path), sha256=file_hash(out / local))
+            if "error" in r:
+                errors.append("%s: %s" % (row["n"], r["error"]))
+            rows.append(row)
+        if errors:
+            shutil.rmtree(out, ignore_errors=True)
+            self.jobs.set_fixes(job["id"], [{"drive_id": r["drive_id"], "n": r["n"]} for r in rows])
+            if job["state"] != "waiting":
+                self.move(job, "waiting")
+            self.say("Not applied:\n" + "\n".join("  " + e for e in errors))
+            return False
+        self.jobs.set_fixes(job["id"], rows)
+        self.finish(job, files, "review")
+        (here / "fix" / "review.md").write_text(report.review(job, files, rows, here), encoding="utf-8", newline="\n")
+        self.say("Look over %s, then: approve %s" % (here / "fix" / "review.md", job["code"]))
+        return True
+
+    def approve(self, job):
+        here = self.folder(job)
+        self.validate(here / "in", here / "out", self.jobs.files(job["id"]), self.jobs.fixes(job["id"]))
+        self.move(job, "validated", "approved; the next run --go delivers it")
+
+    def report_only(self, job):
+        out = self.folder(job) / "out"
+        if out.exists():
+            shutil.rmtree(out)
+        self.jobs.set_fixes(job["id"], [])
+        self.finish(job, self.results(job), "validated")
 
     @staticmethod
-    def validate(place, out, files):
-        expected = {f["local"]: f["sha256"] for f in files if f["handling"] != "skip"}
+    def validate(place, out, files, fixes=()):
+        expected = {f["local"]: f["sha256"] for f in files if f["handling"] in ("check", "companion")}
         found = {p.relative_to(place).as_posix(): p for p in place.rglob("*") if p.is_file()}
         if set(found) != set(expected) or any(file_hash(p) != expected[k] for k, p in found.items()):
             raise Stop("failed", "changed-inputs")
         made = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
-        if made != set(report.OUTPUTS) or checks.check(out / "Report.docx")["status"] != "pass":
+        copies = {x["local"]: x["sha256"] for x in fixes if x["local"]}
+        if any(k not in made or file_hash(out / k) != v for k, v in copies.items()):
+            raise Stop("failed", "changed-inputs")
+        if made != set(report.OUTPUTS) | set(copies) or checks.check(out / "Report.docx")["status"] != "pass":
             raise Stop("failed", "changed-inputs")
 
     # ------------------------------------------------------------------ deliver
@@ -376,20 +519,27 @@ class Runner:
         summary = "%s checked: %d with problems to fix, %d where the checks found none%s." % (
             report.count(s["files"], "file"), s["issues"], s["pass"],
             ", %d that could not be checked" % s["not_checked"] if s["not_checked"] else "")
+        done = "This was a check. None of your files was changed."
+        if s.get("corrected"):
+            done = ('Corrected copies of %s are in "%s", inside the new subfolder. Your own files were\nnot changed. Please look the '
+                    "copies over before you use them, above all the descriptions of pictures." % (report.count(s["corrected"], "file"), report.CORRECTED))
         self.send(job, "ready", job["requester"], "ready", {
             "folder": one_line(job["folder_name"]), "code": job["code"], "results": top["name"],
-            "link": "https://drive.google.com/drive/folders/" + top["drive_id"], "summary": summary})
+            "link": "https://drive.google.com/drive/folders/" + top["drive_id"], "summary": summary, "done": done})
         return self.move(job, "closed", "delivered")
 
     def upload(self, job):
         here = self.folder(job) / "out"
+        copies = {x["upload"]: x["local"] for x in self.jobs.fixes(job["id"]) if x["local"]}
         try:
             if not self.jobs.uploads(job["id"]):
                 names = {f["name"] for f in self.g.list_folder(job["folder_id"])}
                 name, n = "%s (%s)" % (RESULTS, self.today), 2
                 while name in names:
                     name, n = "%s (%s, %d)" % (RESULTS, self.today, n), n + 1
-                paths = [("", name, 1), ("Details", "Details", 1)] + [(p, p.rpartition("/")[2], 0) for p in report.OUTPUTS]
+                folders = dict.fromkeys(["Details"] + ["/".join(p.split("/")[:n]) for p in copies for n in range(1, p.count("/") + 1)])
+                paths = [("", name, 1)] + [(p, p.rpartition("/")[2], 1) for p in folders] + [
+                    (p, p.rpartition("/")[2], 0) for p in [*report.OUTPUTS, *copies]]
                 ids = self.g.reserve_ids(len(paths))
                 # Saved before the first upload, so that a restart reuses the same ids.
                 self.jobs.plan_uploads(job["id"], [(p, n, i, d) for (p, n, d), i in zip(paths, ids)])
@@ -404,7 +554,8 @@ class Runner:
                 elif r["folder"]:
                     self.g.create_folder(r["drive_id"], r["name"], parent)
                 else:
-                    self.g.create_file(r["drive_id"], r["name"], parent, here / r["path"], report.OUTPUTS[r["path"]])
+                    self.g.create_file(r["drive_id"], r["name"], parent, here / copies.get(r["path"], r["path"]),
+                                       report.OUTPUTS.get(r["path"]) or report.COPY_MIME[Path(r["path"]).suffix.lower()])
                 self.jobs.upload_done(job["id"], r["path"])
         except GoogleError as e:
             if e.status in (403, 404) and not e.transient:
@@ -472,6 +623,30 @@ def status(jobs, as_json):
     print("%d jobs" % len(rows))
 
 
+def waiting(cfg, jobs):
+    rows = jobs.in_states("waiting", "review")
+    for job in rows:
+        here = cfg.data_dir / "jobs" / job["code"] / "fix"
+        print("%s  %s  %s" % (job["code"], "waits for proposals" if job["state"] == "waiting" else "waits for a person's yes", here))
+        for x in jobs.fixes(job["id"]):
+            print("    %s  %s" % (x["n"], "answered" if (here / x["n"] / "answer.json").exists() else "no answer yet"))
+    print("%d jobs" % len(rows))
+
+
+def local_step(cfg, jobs, command, job):
+    """apply, approve and report-only: no Google, nothing leaves the machine. Returns the exit code."""
+    if command != "approve" and job["state"] not in ("waiting", "review") or command == "approve" and job["state"] != "review":
+        print("error: %s is %s" % (job["code"], job["state"]), file=sys.stderr)
+        return 2
+    runner = Runner(cfg, None, jobs, True)
+    try:
+        return 1 if getattr(runner, command.replace("-", "_"))(job) is False else 0
+    except Stop:
+        jobs.update(job["id"], state="waiting")
+        print("error: the files of %s are not as they should be (changed since apply?); run apply again" % job["code"], file=sys.stderr)
+        return 1
+
+
 def clean(cfg, jobs, go):
     limit = (datetime.now(timezone.utc) - timedelta(days=cfg.retention_days)).isoformat(timespec="seconds")
     for job in jobs.in_states("closed", "failed"):
@@ -482,6 +657,7 @@ def clean(cfg, jobs, go):
             if go:
                 shutil.rmtree(path, ignore_errors=True)
                 jobs.db.execute("DELETE FROM files WHERE job=?", (job["id"],))      # file names
+                jobs.db.execute("DELETE FROM fixes WHERE job=?", (job["id"],))      # and texts from them
                 jobs.db.execute("UPDATE jobs SET folder_name='' WHERE id=?", (job["id"],))
     if go and (cfg.data_dir / "dry-run").exists():
         shutil.rmtree(cfg.data_dir / "dry-run")
@@ -489,15 +665,16 @@ def clean(cfg, jobs, go):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["sign-in", "run", "find", "prepare", "work", "deliver", "status", "release",
-                                        "close", "clean"])
-    ap.add_argument("code", nargs="?", help="job code, for release and close")
+    ap.add_argument("command", choices=["sign-in", "run", "find", "prepare", "work", "deliver", "status", "waiting",
+                                        "apply", "approve", "report-only", "release", "close", "clean"])
+    ap.add_argument("code", nargs="?", help="job code, for apply, approve, report-only, release and close")
     ap.add_argument("--go", action="store_true", help="send, upload and record (default: dry run)")
     ap.add_argument("--json", action="store_true", help="machine-readable status")
     config.add_config_arg(ap)
     args = ap.parse_args(argv)
-    if (args.command in ("release", "close")) != bool(args.code):
-        ap.error("release and close need a job code; the other commands take none")
+    local = ("apply", "approve", "report-only")
+    if (args.command in ("release", "close", *local)) != bool(args.code):
+        ap.error("apply, approve, report-only, release and close need a job code; the other commands take none")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     try:
@@ -510,11 +687,20 @@ def main(argv=None):
         if args.command == "status":            # reads only, so it needs no lock
             status(Jobs(cfg.data_dir / "jobs.db"), args.json)
             return 0
+        if args.command == "waiting":
+            waiting(cfg, Jobs(cfg.data_dir / "jobs.db"))
+            return 0
         with Lock(cfg.data_dir / "lock.db"):
             jobs = Jobs(cfg.data_dir / "jobs.db")
             try:
                 if args.command == "clean":
                     clean(cfg, jobs, args.go)
+                elif args.command in local:
+                    job = jobs.by_code(args.code)
+                    if not job:
+                        print("error: no such job", file=sys.stderr)
+                        return 2
+                    return local_step(cfg, jobs, args.command, job)
                 elif args.command in ("release", "close"):
                     job = jobs.by_code(args.code)
                     if not job or (args.command == "release" and job["state"] != "held"):

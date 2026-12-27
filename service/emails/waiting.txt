@@ -1,0 +1,6 @@
+Subject: Intake job $code is waiting for corrections
+
+Job $code has $count to correct.
+
+On the service's machine, open Claude Code in the library's folder and say "process the waiting
+jobs". Nothing is delivered until you approve it.

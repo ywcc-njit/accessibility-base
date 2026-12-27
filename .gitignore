@@ -7,3 +7,6 @@ node_modules/
 *.out
 *.toc
 .DS_Store
+
+# Invented course materials for trying the intake service (local only)
+/demo/

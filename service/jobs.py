@@ -1,14 +1,15 @@
 """Job state for the intake service: one SQLite file, and a lock that allows one run at a time.
 
 States: new -> received -> working -> validated -> delivered -> closed, plus held (needs an admin)
-and failed. Every change is committed before the next step starts.
+and failed. With corrections on, a job that needs them goes working -> waiting (for proposals) ->
+review (for a person's yes) -> validated. Every change is committed before the next step starts.
 """
 import json
 import secrets
 import sqlite3
 from datetime import datetime, timezone
 
-OPEN = ("new", "received", "working", "validated", "delivered")
+OPEN = ("new", "received", "working", "waiting", "review", "validated", "delivered")
 STATES = OPEN + ("closed", "held", "failed")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs(
@@ -23,6 +24,9 @@ CREATE TABLE IF NOT EXISTS files(
   job INTEGER NOT NULL, drive_id TEXT NOT NULL, path TEXT NOT NULL, local TEXT DEFAULT '',
   size INTEGER DEFAULT 0, sha256 TEXT DEFAULT '', handling TEXT NOT NULL, reason TEXT DEFAULT '',
   result TEXT DEFAULT '', PRIMARY KEY(job, drive_id));
+CREATE TABLE IF NOT EXISTS fixes(
+  job INTEGER NOT NULL, drive_id TEXT NOT NULL, n TEXT NOT NULL, local TEXT DEFAULT '', upload TEXT DEFAULT '',
+  sha256 TEXT DEFAULT '', data TEXT DEFAULT '', PRIMARY KEY(job, drive_id));
 CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, seen TEXT NOT NULL, note TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS emails(
   job INTEGER NOT NULL, kind TEXT NOT NULL, draft TEXT DEFAULT '', sent TEXT DEFAULT '',
@@ -118,7 +122,7 @@ class Jobs:
 
     def requester_busy(self, requester, job_id):
         return bool(self.rows("SELECT 1 FROM jobs WHERE requester=? AND id<>? AND "
-                              "state IN ('received','working','validated','delivered')", requester, job_id))
+                              "state IN ('received','working','waiting','review','validated','delivered')", requester, job_id))
 
     def update(self, job_id, **fields):
         assert fields.get("state", "new") in STATES
@@ -142,6 +146,18 @@ class Jobs:
 
     def set_result(self, job_id, drive_id, result):
         self.db.execute("UPDATE files SET result=? WHERE job=? AND drive_id=?", (json.dumps(result), job_id, drive_id))
+
+    # ------------------------------------------------------------------ corrections
+    def set_fixes(self, job_id, rows):
+        """rows: dicts with drive_id, n and, once applied, local, upload, sha256 and data."""
+        with self.transaction():
+            self.db.execute("DELETE FROM fixes WHERE job=?", (job_id,))
+            self.db.executemany("INSERT INTO fixes VALUES(?,?,?,?,?,?,?)", [
+                (job_id, r["drive_id"], r["n"], r.get("local", ""), r.get("upload", ""), r.get("sha256", ""), json.dumps(r.get("data", {})))
+                for r in rows])
+
+    def fixes(self, job_id):
+        return [{**r, "data": json.loads(r["data"])} for r in self.rows("SELECT * FROM fixes WHERE job=? ORDER BY n", job_id)]
 
     # ------------------------------------------------------------------ mail sent
     def email(self, job_id, kind):

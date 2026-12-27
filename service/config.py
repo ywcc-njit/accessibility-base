@@ -67,6 +67,9 @@ class Config:
         self.max_files = positive("limits", "files", 50)
         self.max_bytes = positive("limits", "megabytes", 200) * 1000 * 1000
         self.max_attempts = positive("limits", "attempts", 5)
+        self.corrections = get("corrections", "mode", str, "off")
+        if self.corrections not in ("off", "session"):
+            raise ConfigError('corrections.mode must be "off" or "session"')
         self.retention_days = positive("paths", "retention_days", 30)
 
 

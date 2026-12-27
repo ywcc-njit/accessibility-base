@@ -12,6 +12,8 @@ DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 # Everything a job may upload, with its type. The runner refuses any other name.
 OUTPUTS = {"Report.docx": DOCX_MIME, "Details/accessibility-register.md": "text/markdown",
            "Details/checker-output.json": "application/json"}
+CORRECTED = "Corrected files"
+COPY_MIME = {".docx": DOCX_MIME, ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
 
 LABELS = {
     "alt-text": "images or objects without a usable description", "figure-alt": "figures without a description",
@@ -95,7 +97,7 @@ def _styles():
             '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>%s%s'
             '<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/>'
             '<w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:contextualSpacing/></w:pPr></w:style></w:styles>'
-            % (W, heading(1, 32), heading(2, 26)))
+            % (W, heading(1, 32), heading(2, 26) + heading(3, 23)))
 
 
 def write_docx(path, title, body, date):
@@ -147,31 +149,72 @@ def main_problems(result, limit=4):
     return (text + " " + result["note"]).strip()
 
 
-def write(out, job, files, date):
-    """files: dicts from jobs.files, each with "result" as a dict for the checked ones."""
+def review(job, files, rows, here):
+    """What a person looks over before `approve`: every change, next to where the files are."""
+    path = {f["drive_id"]: f for f in files}
+    lines = ["# Look over: job %s" % job["code"], "",
+             "Open each pair. Read every description next to its picture. Then approve, or change the answers and apply again.", ""]
+    for r in rows:
+        d, f = r["data"], path[r["drive_id"]]
+        lines += ["## %s %s" % (r["n"], f["path"]), "", "- Original: `%s`" % (here / "in" / f["local"]),
+                  "- Corrected: `%s`" % (here / "out" / r["local"]) if r.get("local") else "- No corrected copy"]
+        lines += ["- Change: " + x for x in d["changes"]] + ["- Question for the owner: " + x for x in d["questions"]]
+        if d.get("after"):
+            lines.append("- Still open: " + main_problems(d["after"], 20))
+        lines.append("")
+    return "\n".join(lines)
+
+
+def write(out, job, files, date, fixes=None):
+    """files: dicts from jobs.files, each with "result" as a dict for the checked ones.
+    fixes: {drive_id: row of jobs.fixes} for the files that were corrected or have questions."""
+    fixes = fixes or {}
+    copies = {k: x["data"] for k, x in fixes.items() if x["local"]}
     out.mkdir(parents=True, exist_ok=True)
     (out / "Details").mkdir(exist_ok=True)
     checked = [f for f in files if f["handling"] == "check"]
     skipped = [f for f in files if f["handling"] == "skip"]
     s = summary([f["result"] for f in checked])
+    s["corrected"] = len(copies)
     title = "Accessibility check: %s" % (job["folder_name"] or "shared folder")
     words = {"pass": "No problems found", "issues": "Needs work", "not checked": "Not checked"}
+
+    def row(f):
+        d = copies.get(f["drive_id"])
+        if not d:
+            return [f["path"], words[f["result"]["status"]], main_problems(f["result"])]
+        return [f["path"], "Corrected copy", "Found: %s Still open: %s" % (main_problems(f["result"]), main_problems(d["after"]))]
     b = [_p(title, "Heading1"),
-         _p("Draft report, %s, job %s. No file was changed. This lists what automatic checks found; "
-            "it does not say whether the materials meet a standard." % (date, job["code"])),
+         _p("Draft report, %s, job %s. %s This lists what automatic checks found; "
+            "it does not say whether the materials meet a standard." % (
+                date, job["code"], "Your own files were not changed." if copies else "No file was changed.")),
          _p("Summary", "Heading2"),
          _p("%s checked." % count(s["files"], "file"), "ListBullet"),
          _p("%s with problems to fix." % count(s["issues"], "file"), "ListBullet"),
          _p("%s where the checks found no problems." % count(s["pass"], "file"), "ListBullet")]
     if s["not_checked"]:
         b.append(_p("%s that could not be checked." % count(s["not_checked"], "file"), "ListBullet"))
+    if copies:
+        b.append(_p('%s corrected; the copies are in "%s".' % (count(len(copies), "file"), CORRECTED), "ListBullet"))
     if skipped:
         b.append(_p("%s left out; the reasons are below." % count(len(skipped), "file"), "ListBullet"))
     if checked:
         b += [_p("Files", "Heading2"),
               _table(["File", "Result", "Main problems"],
-                     [[f["path"], words[f["result"]["status"]], main_problems(f["result"])] for f in checked],
+                     [row(f) for f in checked],
                      [3400, 1500, 5180])]
+    if copies:
+        b += [_p("Please look over the corrected copies", "Heading2"),
+              _p("They are drafts. The wording is the same as in your files. An AI model proposed the changes and a person looked "
+                 "them over, but you know the material best.")]
+        for f in checked:
+            d = copies.get(f["drive_id"])
+            if d:
+                b.append(_p(f["path"], "Heading3"))
+                b += [_p(x[:1].upper() + x[1:], "ListBullet") for x in d["changes"]]
+    asked = [(f["path"], x) for f in checked for x in fixes.get(f["drive_id"], {"data": {}})["data"].get("questions", [])]
+    if asked:
+        b += [_p("Questions for you", "Heading2")] + [_p("%s: %s" % x, "ListBullet") for x in asked]
     if skipped:
         b.append(_p("Left out", "Heading2"))
         b += [_p("%s: %s." % (f["path"], f["reason"]), "ListBullet") for f in skipped]
@@ -184,23 +227,32 @@ def write(out, job, files, date):
     def cell(text):
         return str(text).replace("|", "\\|").replace("\n", " ")
     lines = ["# Accessibility register: %s" % cell(job["folder_name"]), "",
-             "Job %s, %s. Automatic checks only; no file was changed." % (job["code"], date), "",
+             "Job %s, %s. Automatic checks%s." % (job["code"], date, "; corrected copies are drafts, the originals were not changed"
+                                                  if copies else " only; no file was changed"), "",
              "## Items", "", "| # | Item | Format | Baseline | Status | Evidence |", "|---|---|---|---|---|---|"]
     for n, f in enumerate(files, 1):
         ext = f["path"].rpartition(".")[2] if "." in f["path"] else ""
         if f["handling"] == "check":
             r = f["result"]
             fails = sum(i["level"] == "FAIL" for i in r["issues"])
-            row = [n, f["path"], ext, "%s: %s" % (r["tool"] or "no tool", r["status"] if r["status"] != "issues"
+            row_ = [n, f["path"], ext, "%s: %s" % (r["tool"] or "no tool", r["status"] if r["status"] != "issues"
                                                   else count(fails, "problem")), "to do" if r["status"] != "pass" else
                    "look over", "checker-output.json"]
+            if f["drive_id"] in copies:
+                after = copies[f["drive_id"]]["after"]
+                row_[4:] = ["corrected copy, %s" % (after["status"] if after["status"] != "issues" else count(
+                    sum(i["level"] == "FAIL" for i in after["issues"]), "problem") + " left"), "checker-output.json, " + fixes[f["drive_id"]]["upload"]]
         else:
-            row = [n, f["path"], ext, "", "left out" if f["handling"] == "skip" else "used by other files", f["reason"]]
-        lines.append("| %s |" % " | ".join(cell(c) for c in row))
+            row_ = [n, f["path"], ext, "", {"skip": "left out", "unpacked": "unpacked"}.get(
+                f["handling"], "used by other files"), f["reason"]]
+        lines.append("| %s |" % " | ".join(cell(c) for c in row_))
     lines += ["", "## Not checked", ""] + ["- " + t for t in NOT_CHECKED] + [""]
     (out / "Details" / "accessibility-register.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
     data = {"job": job["code"], "date": date,
-            "files": [{"path": f["path"], "sha256": f["sha256"], **f["result"]} for f in checked]}
+            "files": [{"path": f["path"], "sha256": f["sha256"], **f["result"],
+                       **({"corrected": {"path": fixes[f["drive_id"]]["upload"], "sha256": fixes[f["drive_id"]]["sha256"],
+                                         "changes": copies[f["drive_id"]]["changes"], "after": copies[f["drive_id"]]["after"]}}
+                          if f["drive_id"] in copies else {})} for f in checked]}
     (out / "Details" / "checker-output.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
                                                          encoding="utf-8", newline="\n")
     return s

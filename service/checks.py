@@ -35,6 +35,18 @@ def screen(path):
     return out.strip() if code == 0 else "could not be screened for student records"
 
 
+def unpack(archive, target, limit, shown):
+    """files.unpack in a process of its own. On an error nothing is left in `target`."""
+    code, out, _ = _run([sys.executable, HERE / "files.py", "--unpack", archive, target, limit, shown])
+    try:
+        if code == 0:
+            return json.loads(out)
+    except ValueError:
+        pass
+    shutil.rmtree(target, ignore_errors=True)
+    return {"error": "the archive could not be opened; share the files themselves"}
+
+
 def _issue(level, rule, message, count=1):
     return {"level": level, "rule": rule, "message": str(message)[:300], "count": max(1, int(count or 1))}
 

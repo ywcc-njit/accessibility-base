@@ -1,13 +1,16 @@
 """What to do with each file in a shared folder: its kind, a safe local name, and the screening
-for student records and suspicious content.
+for student records and suspicious content, and unpacking zip archives.
 
-Not run directly, except that the runner starts `files.py --screen FILE` in a process of its own
-with a time limit, because the file was written by someone else.
+Not run directly, except that the runner starts `files.py --screen FILE` and `files.py --unpack ...`
+in a process of its own with a time limit, because the file was written by someone else.
 
 The screening looks at names and text. It can miss student records: a scan has no text to read,
 and an unusual layout may not match. It is a safety net, not a guarantee.
 """
+import json
 import re
+import shutil
+import stat
 import sys
 import zipfile
 from pathlib import Path
@@ -24,7 +27,7 @@ USES_COMPANIONS = {".tex", ".html", ".htm", ".ipynb"}
 SKIPS = [
     ({".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv"}, "video files are not handled; captions (.vtt, .srt) are"),
     ({".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}, "audio files are not handled"),
-    ({".zip", ".7z", ".rar", ".gz", ".tar", ".tgz"}, "archives are not opened; share the files themselves"),
+    ({".7z", ".rar", ".gz", ".tar", ".tgz"}, "of the archives only .zip is opened; share the files themselves"),
     ({".exe", ".msi", ".bat", ".cmd", ".ps1", ".sh", ".com", ".scr", ".jar", ".app", ".dmg", ".vbs"},
      "programs are not handled"),
     ({".doc"}, "old Word format; save it as .docx"),
@@ -39,10 +42,12 @@ STUDENT_ID = re.compile(r"(?<![\w.])\d{8,9}(?![\w.])")
 ID_HEADING = re.compile(r"\b(student (id|name|number)s?|ucid|njit id)\b", re.I)
 MAX_UNPACKED = 1000 * 1000 * 1000
 MAX_TEXT = 5 * 1000 * 1000
+MAX_ZIP_ENTRIES = 2000
+ZIP_NOISE = re.compile(r"(^|/)(__MACOSX/|\._|\.DS_Store$|Thumbs\.db$|desktop\.ini$)", re.I)
 
 
 def classify(name, mime, folder_path=""):
-    """(handling, reason, extension). handling: check, companion or skip."""
+    """(handling, reason, extension). handling: check, companion, unpack or skip."""
     if mime in EXPORTS:
         ext = EXPORTS[mime][1]
     elif mime == GOOGLE + "shortcut":
@@ -57,6 +62,8 @@ def classify(name, mime, folder_path=""):
     for group, reason in SKIPS:
         if ext in group:
             return "skip", reason, ext
+    if ext == ".zip":
+        return "unpack", "", ext
     if ext in CHECKED:
         return "check", "", ext
     if ext in COMPANION:
@@ -140,7 +147,80 @@ def screen(path):
     return ""
 
 
+class TooLarge(Exception):
+    pass
+
+
+def unpack(archive, target, limit, shown=""):
+    """Unpacks a zip into the new folder `target`: {"files": [...]}, or {"error": why it was left out}.
+
+    Only files that classify() wants are written; the others are listed with the reason. `shown` is
+    the archive's display path. Nothing in the archive is trusted: local names are made here, never
+    taken from it, so no name can point outside `target`, and the bytes are counted as they are
+    written, whatever sizes the archive claims. Raises TooLarge above `limit` bytes.
+    """
+    target, out, folders, taken, total = Path(target), [], {}, {}, 0
+    target.mkdir()
+    try:
+        with zipfile.ZipFile(archive) as z:
+            entries = z.infolist()
+            if len(entries) > MAX_ZIP_ENTRIES:
+                return {"error": "the archive holds more than %d entries" % MAX_ZIP_ENTRIES}
+            if any(i.flag_bits & 1 for i in entries):
+                return {"error": "the archive has a password; share the files themselves"}
+            for n, info in enumerate(entries, 1):
+                inner = "/".join(p for p in info.filename.replace("\\", "/").split("/") if p)
+                if info.is_dir() or not inner or ZIP_NOISE.search(inner):
+                    continue
+                *parents, name = inner.split("/")
+                parents = "/".join([shown, *parents])
+                handling, reason, ext = classify(name, "", parents)
+                if handling == "unpack":
+                    handling, reason = "skip", "an archive inside an archive is not opened"
+                if stat.S_ISLNK(info.external_attr >> 16):
+                    handling, reason = "skip", "a link, not a file"
+                entry = {"name": name, "path": shown + "/" + inner, "parents": parents + "/",
+                         "handling": handling, "reason": reason, "local": "", "size": 0}
+                out.append(entry)
+                if handling == "skip":
+                    continue
+                here = ""
+                for part in inner.split("/")[:-1]:
+                    if (here, part) not in folders:
+                        safe = safe_name(part, taken.setdefault(here, set()))
+                        taken[here].add(safe.lower())
+                        folders[here, part] = here + safe + "/"
+                    here = folders[here, part]
+                safe = safe_name(name, taken.setdefault(here, set()))
+                if len(here + safe) > 120:              # Windows refuses very long paths
+                    here, safe = "-long/", "%04d%s" % (n, ext)
+                taken.setdefault(here, set()).add(safe.lower())
+                entry["local"] = here + safe
+                (target / here).mkdir(parents=True, exist_ok=True)
+                with z.open(info) as source, open(target / here / safe, "xb") as f:
+                    while chunk := source.read(1 << 18):
+                        total += len(chunk)
+                        if total > limit:
+                            raise TooLarge
+                        f.write(chunk)
+                        entry["size"] += len(chunk)
+    except TooLarge:
+        raise
+    except Exception:           # damaged, or packed in a way this Python cannot read
+        return {"error": "the archive could not be opened; share the files themselves"}
+    return {"files": out} if out else {"error": "the archive is empty"}
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 6 and sys.argv[1] == "--unpack":
+        try:
+            answer = unpack(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5])
+        except TooLarge:
+            answer = {"error": "tooLarge"}
+        if "error" in answer:
+            shutil.rmtree(sys.argv[3], ignore_errors=True)
+        print(json.dumps(answer))
+        sys.exit(0)
     if len(sys.argv) != 3 or sys.argv[1] != "--screen":
         sys.exit(2)
     sys.stdout.reconfigure(encoding="utf-8")
