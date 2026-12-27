@@ -1,11 +1,12 @@
 # tools/word
 
-Checks Word documents and exports them to tagged PDF. Playbooks:
+Checks Word documents, fixes what is mechanical, and exports them to tagged PDF. Playbooks:
 [word-documents](../../playbooks/word-documents.md), [syllabus](../../playbooks/syllabus.md).
 
 | Tool | What it does | Command | Needs |
 | --- | --- | --- | --- |
 | `check_docx.py` | Accessibility checks on a .docx: title, language, headings, alt text, table header rows, typed lists, blank-paragraph spacing, link text, contrast, content controls, colour-only cues, small text, font fallback, leftover notes and placeholders; optional evidence check of quotes. Stricter than Word's Check Accessibility. | `python tools/word/check_docx.py FILE.docx [--json] [--strict] [--lang en] [--allow-markers] [--quotes Q.txt]` | Python 3.10+, standard library only |
+| `fix_docx.py` | Fixes from a plan, into a new file: title, language, headings (keeping their look), alt text, header rows, typed lists, text colour. Never changes wording. | `python tools/word/fix_docx.py FILE.docx --export-plan PLAN.json`, fill it in, then `--plan PLAN.json [--go] [--out NEW.docx]` | Python 3.10+, standard library only |
 | `export_pdf.ps1` | Word → tagged PDF through Word itself, on a temporary copy, with a timeout, one retry, and cleanup of the Word instance it started. Refuses protected files and files that pull in outside parts. | `powershell -NoProfile -ExecutionPolicy Bypass -File tools/word/export_pdf.ps1 FILE.docx [OUT.pdf] [-Json] [-Force]` | Windows, Microsoft Word (desktop), a signed-in user |
 
 ## check_docx.py
@@ -29,6 +30,17 @@ Assistant reported two (missing alt text, low contrast). It did not report the m
 row, merged cells, the skipped heading level, "click here", the untitled content control, the
 floating image or the blank-paragraph spacing. This checker reports all of them.
 
+## fix_docx.py
+
+- `--export-plan` lists every paragraph, picture, table and typed list. `null` means "leave it alone".
+  `--help` explains each key.
+- A paragraph that becomes a heading gets the real Heading style, and its old font, size, colour and
+  spacing are written into it, so the page should look the same. Compare the pages all the same.
+- When anything in the plan is refused, nothing is written. A plan fits only the exact file it was
+  exported from.
+- Not handled: link text and other wording, theme colours, merged or nested tables, empty paragraphs,
+  floating objects.
+
 ## export_pdf.ps1
 
 - Default method `SaveAs2(pdf, wdFormatPDF)`. `-Method ExportAsFixedFormat` sets document
@@ -40,6 +52,8 @@ floating image or the blank-paragraph spacing. This checker reports all of them.
   id and the `/Automation` flag; a Word you have open is never touched.
 - Word often keeps running for a while after it is told to quit. The script waits 10 seconds,
   then stops its own instance and says so in a note. That is expected.
+- Run one export at a time. When two start together, the script cannot tell which Word is its own and
+  leaves a hidden WINWORD.EXE behind.
 - It refuses to overwrite an existing PDF unless `-Force`.
 - Exit codes: 0 exported, 1 failed or timed out, 2 usage or input error (no Word, `.doc`,
   protected file, outside parts).
@@ -52,4 +66,4 @@ python tools/word/tests/run.py --no-word  # skip the Word export cases
 ```
 
 `requirements.txt` lists `pypdf`, used only by the tests to confirm the exported PDF is tagged.
-Neither tool needs python-docx.
+None of the tools needs python-docx.

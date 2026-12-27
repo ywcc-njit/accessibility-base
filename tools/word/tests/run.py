@@ -9,6 +9,7 @@ Prints PASS/FAIL per case; exit code 0 only if all pass.
 """
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -228,6 +229,120 @@ def levels(out_json, path_index=0):
     return found
 
 
+def fixer(*args):
+    r = subprocess.run([sys.executable, str(TOOL.with_name("fix_docx.py"))] + [str(a) for a in args], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+    return r.returncode, r.stdout + r.stderr
+
+
+def fix(tmp, src, name, edit):
+    """Exports a plan, lets `edit` fill it in, applies it. (exit code, output, new file)"""
+    plan, new = tmp / (name + ".json"), tmp / (name + ".docx")
+    fixer(src, "--export-plan", plan, "--force")
+    data = json.loads(plan.read_text(encoding="utf-8"))
+    edit(data)
+    plan.write_text(json.dumps(data), encoding="utf-8")
+    code, out = fixer(src, "--plan", plan, "--go", "--out", new, "--force", "--json")
+    return code, out, new
+
+
+def part(path, name="word/document.xml"):
+    with zipfile.ZipFile(path) as z:
+        return z.read(name).decode("utf-8") if name in z.namelist() else ""
+
+
+def fix_tests(tmp, bad):
+    """fix_docx.py. Returns a corrected file for Word to open."""
+    before = bad.read_bytes()
+
+    def everything(plan):
+        plan["document_title"]["new"] = "Course notes & <more>"
+        plan["language"]["new"] = "en-US"
+        plan["recolor_text"] = {"bbbbbb": "#595959"}
+        for x in plan["paragraphs"]:
+            if x["text"] in ("Important dates", "Details"):
+                x["heading"] = 2
+        for x in plan["pictures"]:
+            if x["alt"] in ("", "image1.png"):
+                x["new_alt"] = 'Blue square, "A" & B'
+            else:
+                x["decorative"] = True
+        for x in plan["tables"]:
+            x["header_row"] = True
+        for x in plan["typed_lists"]:
+            x["convert"] = True
+    code, out, new = fix(tmp, bad, "fixed", everything)
+    case("fix_docx: a full plan is applied", code == 0 and bool(json.loads(out)["written"]), out)
+    case("fix_docx: the original is not changed", bad.read_bytes() == before)
+    code, out = run([str(new), "--json"])
+    f = levels(out)
+    for rule in ("title", "language", "alt-text", "typed-list", "contrast"):
+        case("fix_docx: %s passes afterwards" % rule, "FAIL" not in f.get(rule, {"FAIL"}), str(f.get(rule)))
+    case("fix_docx: the bold line is a heading now", "fake-heading" not in f, str(f))
+    xml = part(new)
+    case("fix_docx: typed marks are gone, their text is not", "\u2022 first" not in xml and "first typed bullet" in xml
+         and "1. typed" not in xml and "typed number two" in xml)
+    case("fix_docx: a second fix finds nothing left to convert", True if fixer(new, "--export-plan", tmp / "again.json", "--force")[0] == 0
+         and json.loads((tmp / "again.json").read_text(encoding="utf-8"))["typed_lists"] == [] else False)
+
+    look = tmp / "look.docx"
+    make_docx(look, p("Plain start.") + p("Section", rpr='<w:b/><w:sz w:val="26"/>') + p("Text.") + p("Another"))
+    code, out, done = fix(tmp, look, "look-fixed", lambda plan: [x.update(heading=1) for x in plan["paragraphs"] if x["text"] in ("Section", "Another")])
+    xml = part(done)
+    section, another = (xml[xml.rfind("<w:p>", 0, xml.index(s)):xml.index(s)] for s in ("Section<", "Another<"))
+    case("fix_docx: a heading keeps its look", code == 0 and 'w:val="Heading1"' in section and 'w:val="26"' in section and 'w:val="auto"' in section
+         and 'w:val="22"' in another and '<w:b w:val="0"/>' in another, section + another)
+
+    bare = tmp / "bare.docx"                            # no numbering part, no Heading 4 style, no title element
+    make_docx(bare, p("- one") + p("- two") + p("a) x") + p("b) y") + p("3. alone") + p("Deep"), title=None)
+    with zipfile.ZipFile(bare) as z:
+        parts = {n: z.read(n) for n in z.namelist() if n != "word/numbering.xml"}
+    parts["[Content_Types].xml"] = re.sub(rb'<Override PartName="/word/numbering.xml"[^>]*>', b"", parts["[Content_Types].xml"])
+    parts["word/_rels/document.xml.rels"] = re.sub(rb'<Relationship Id="rIdNum"[^>]*>', b"", parts["word/_rels/document.xml.rels"])
+    with zipfile.ZipFile(bare, "w") as z:
+        for n, d in parts.items():
+            z.writestr(n, d)
+
+    def bare_plan(plan):
+        plan["paragraphs"][-1]["heading"] = 4
+        for x in plan["typed_lists"]:
+            x["convert"] = True
+    code, out, done2 = fix(tmp, bare, "bare-fixed", bare_plan)
+    nums = part(done2, "word/numbering.xml")
+    case("fix_docx: makes the numbering part and the style when they are missing", code == 0 and nums.count("<w:num ") == 2
+         and "lowerLetter" in nums and "numbering" in part(done2, "word/_rels/document.xml.rels")
+         and "numbering" in part(done2, "[Content_Types].xml") and 'w:styleId="Heading4"' in part(done2, "word/styles.xml"), out + nums)
+    case("fix_docx: a lone typed number is left alone", "3. alone" in part(done2))
+
+    for name, edit in (("no such paragraph", lambda x: x["paragraphs"].append({"p": 999, "heading": 1})),
+                       ("level 9", lambda x: x["paragraphs"][0].update(heading=9)),
+                       ("no such picture", lambda x: x["pictures"].append({"id": "word/document.xml#99", "new_alt": "x"})),
+                       ("picture in another part", lambda x: x["pictures"].append({"id": "docProps/core.xml#0", "new_alt": "x"})),
+                       ("no such table", lambda x: x["tables"].append({"id": 99, "header_row": True})),
+                       ("alt and decorative", lambda x: x["pictures"][0].update(new_alt="x", decorative=True)),
+                       ("a colour that is not there", lambda x: x.update(recolor_text={"123456": "000000"}))):
+        code, out, never = fix(tmp, bad, "refused", edit)
+        case("fix_docx: refused, nothing written: %s" % name, code == 1 and not never.exists(), out)
+    plan = tmp / "stale.json"
+    fixer(bad, "--export-plan", plan)
+    case("fix_docx: a plan for another file is exit 2", fixer(look, "--plan", plan)[0] == 2)
+    case("fix_docx: no overwriting without --force", fixer(bad, "--export-plan", plan)[0] == 2)
+    # bad.docx has a malformed nested table that Word refuses, so Word gets a valid file with the same problems.
+    valid = tmp / "valid.docx"
+    make_docx(valid, p("Overview", rpr="<w:b/>") + p("Some text.") + picture(None, 1) + picture("image1.png", 2, anchor=True)
+              + table([["Week", "Topic"], ["1", "Sets"]], header=False) + p("\u2022 one") + p("\u2022 two") + p("1. first") + p("2. second")
+              + p("Important dates", rpr="<w:b/>") + p("Light grey.", rpr='<w:color w:val="BBBBBB"/>'), title=None, lang=False)
+
+    def all_kinds(plan):
+        everything(plan)
+        plan["paragraphs"][0]["heading"] = 1
+        plan["pictures"][1].update(new_alt=None, decorative=True)
+    code, out, done3 = fix(tmp, valid, "valid-fixed", all_kinds)
+    case("fix_docx: a valid file with every kind of fix passes check_docx --strict", code == 0 and "FAIL" not in run([str(done3), "--strict"])[1],
+         out + run([str(done3), "--strict"])[1])
+    return [done, done2, done3]
+
+
 def word_processes():
     out = subprocess.run(["powershell", "-NoProfile", "-Command",
                           "Get-Process WINWORD -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }"],
@@ -281,6 +396,8 @@ def main():
 
         code, out = run([str(good), "--strict"])
         case("--strict on the good document still passes", code == 0, out[-300:])
+
+        fixed = fix_tests(tmp, bad)
 
         quotes = tmp / "quotes.txt"
         quotes.write_text("# evidence for the checklist\n1: This week covers sets and relations.\n"
@@ -345,6 +462,9 @@ def main():
                 make_docx(ext, good_body(), links={"rIdL1": "https://www.example.edu/calendar"}, external_image=True)
                 r = subprocess.run(ps + [str(ext), str(tmp / "external.pdf")], capture_output=True, text=True)
                 case("export_pdf: refuses outside parts (exit 2)", r.returncode == 2 and "outside parts" in r.stdout, r.stdout)
+                for n in fixed:
+                    r = subprocess.run(ps + [str(n)], capture_output=True, text=True)
+                    case("fix_docx: Word opens the corrected file (%s)" % n.stem, r.returncode == 0, r.stdout + r.stderr)
                 r = subprocess.run(ps + [str(old)], capture_output=True, text=True)
                 case("export_pdf: refuses a .doc (exit 2)", r.returncode == 2, r.stdout)
     finally:

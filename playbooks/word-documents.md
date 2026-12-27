@@ -2,7 +2,7 @@
 name: word-documents
 description: Make a Word document (.docx) accessible in Word's own terms and beyond, then export a tagged PDF if one is needed.
 applies_to: .docx handouts, assignments, instructions, letters, forms; .doc files after saving as .docx. Syllabi have their own playbook.
-tools: tools/word/check_docx.py, tools/word/export_pdf.ps1, tools/contrast/contrast.py, tools/pdf/check_pdf.py, tools/pdf/fidelity.py, tools/canvas/replace_file.py
+tools: tools/word/check_docx.py, tools/word/fix_docx.py, tools/word/export_pdf.ps1, tools/contrast/contrast.py, tools/pdf/check_pdf.py, tools/pdf/fidelity.py, tools/canvas/replace_file.py
 ---
 # Word documents
 
@@ -45,7 +45,10 @@ is in [knowledge/ally.md](../knowledge/ally.md).
    Record the counts in the register.
 3. **Decide how the edits are made.** Ask the instructor:
    - *They edit in Word* with the agent's list. Every finding below names the Word command.
-   - *The agent edits the file* with python-docx in a scratch virtual environment
+   - *The agent fixes the file from a plan*, for the title, language, headings, alt text, header rows,
+     typed lists and text colours: `python tools/word/fix_docx.py "NAME.docx" --export-plan PLAN.json`,
+     fill it in, then `--plan PLAN.json`, and with `--go` when the dry run is right.
+   - *The agent edits the rest* with python-docx in a scratch virtual environment
      (`python -m venv`, `pip install python-docx lxml`), changing the existing document in place
      and saving under the new name. Do not rebuild the document from scratch: layout and wording
      drift. Open the result in Word afterwards (see Pitfalls).
